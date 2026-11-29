@@ -1,0 +1,3350 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>Etika Berteman Sebaya — Petualangan Kampus 3D SMPN 1 Ambulu</title>
+
+  <!-- Google Fonts: Plus Jakarta Sans & Inter -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Plus+Jakarta+Sans:wght@600;700;800&display=swap" rel="stylesheet" />
+
+  <!-- Tailwind CSS via CDN -->
+  <script src="https://cdn.tailwindcss.com"></script>
+
+  <!-- Three.js r128 & OrbitControls via CDN -->
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/controls/OrbitControls.js"></script>
+
+  <style>
+    * {
+      box-sizing: border-box;
+      -webkit-tap-highlight-color: transparent;
+    }
+
+    html, body {
+      margin: 0;
+      padding: 0;
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      font-family: 'Inter', sans-serif;
+      background: #0f172a;
+      user-select: none;
+    }
+
+    h1, h2, h3, h4, .font-display {
+      font-family: 'Plus Jakarta Sans', sans-serif;
+    }
+
+    /* Fullscreen 3D Canvas */
+    #canvas-container {
+      position: fixed;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      z-index: 1;
+      touch-action: none;
+    }
+
+    #canvas-container canvas {
+      display: block;
+      width: 100%;
+      height: 100%;
+      cursor: grab;
+    }
+
+    #canvas-container canvas:active {
+      cursor: grabbing;
+    }
+
+    /* Floating 3D Zone Labels */
+    #labels-layer {
+      position: fixed;
+      inset: 0;
+      pointer-events: none;
+      z-index: 10;
+      overflow: hidden;
+    }
+
+    .zone-label {
+      position: absolute;
+      transform: translate(-50%, -100%);
+      pointer-events: auto;
+      cursor: pointer;
+      transition: transform 0.2s ease, opacity 0.25s ease;
+      will-change: left, top, opacity;
+    }
+
+    .zone-label:hover {
+      transform: translate(-50%, -110%) scale(1.06);
+      z-index: 25;
+    }
+
+    .zone-label-inner {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      background: rgba(255, 255, 255, 0.94);
+      backdrop-filter: blur(8px);
+      border: 2px solid #0ea5e9;
+      border-radius: 9999px;
+      padding: 4px 10px 4px 6px;
+      box-shadow: 0 8px 20px -4px rgba(15, 23, 42, 0.3);
+      white-space: nowrap;
+      font-size: 11px;
+      font-weight: 700;
+      color: #0f172a;
+    }
+
+    .zone-label.completed .zone-label-inner {
+      border-color: #10b981;
+      background: rgba(236, 253, 245, 0.96);
+    }
+
+    .zone-label-badge {
+      width: 20px;
+      height: 20px;
+      border-radius: 9999px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 10px;
+      font-weight: 800;
+      color: #ffffff;
+      background: #0ea5e9;
+      flex-shrink: 0;
+    }
+
+    .zone-label.completed .zone-label-badge {
+      background: #10b981;
+    }
+
+    .zone-label-pointer {
+      width: 9px;
+      height: 9px;
+      background: #0ea5e9;
+      transform: rotate(45deg);
+      margin: -5px auto 0;
+      border-radius: 1px;
+    }
+
+    .zone-label.completed .zone-label-pointer {
+      background: #10b981;
+    }
+
+    /* Glassmorphism UI */
+    .glass-panel {
+      background: rgba(255, 255, 255, 0.93);
+      backdrop-filter: blur(12px);
+      -webkit-backdrop-filter: blur(12px);
+    }
+
+    .glass-dark {
+      background: rgba(15, 23, 42, 0.78);
+      backdrop-filter: blur(10px);
+      -webkit-backdrop-filter: blur(10px);
+    }
+
+    /* Virtual Joystick */
+    #joystick-base {
+      width: 104px;
+      height: 104px;
+      border-radius: 9999px;
+      background: rgba(15, 23, 42, 0.35);
+      border: 2px solid rgba(255, 255, 255, 0.55);
+      backdrop-filter: blur(6px);
+      position: relative;
+      touch-action: none;
+      box-shadow: 0 8px 24px rgba(0, 0, 0, 0.22);
+    }
+
+    #joystick-knob {
+      width: 44px;
+      height: 44px;
+      border-radius: 9999px;
+      background: linear-gradient(135deg, #38bdf8, #0284c7);
+      border: 2px solid rgba(255, 255, 255, 0.9);
+      position: absolute;
+      left: 50%;
+      top: 50%;
+      transform: translate(-50%, -50%);
+      box-shadow: 0 4px 12px rgba(2, 132, 199, 0.5);
+      pointer-events: none;
+    }
+
+    /* Custom Scrollbar */
+    .custom-scroll::-webkit-scrollbar { width: 6px; height: 6px; }
+    .custom-scroll::-webkit-scrollbar-track { background: transparent; }
+    .custom-scroll::-webkit-scrollbar-thumb { background: #cbd5e1; border-radius: 9999px; }
+
+    .no-scrollbar::-webkit-scrollbar { display: none; }
+    .no-scrollbar { -ms-overflow-style: none; scrollbar-width: none; }
+
+    /* Animations */
+    @keyframes fadeSlideUp {
+      from { opacity: 0; transform: translateY(16px); }
+      to { opacity: 1; transform: translateY(0); }
+    }
+    .animate-fade-up {
+      animation: fadeSlideUp 0.28s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+    }
+
+    @keyframes pulseGlow {
+      0%, 100% { box-shadow: 0 0 0 0 rgba(16, 185, 129, 0.55); }
+      50% { box-shadow: 0 0 0 10px rgba(16, 185, 129, 0); }
+    }
+    .pulse-emerald {
+      animation: pulseGlow 2s infinite;
+    }
+
+    @keyframes floatBounce {
+      0%, 100% { transform: translateY(0); }
+      50% { transform: translateY(-5px); }
+    }
+    .animate-float {
+      animation: floatBounce 1.8s ease-in-out infinite;
+    }
+
+    .stem-bar-fill {
+      transition: width 1s cubic-bezier(0.22, 1, 0.36, 1);
+    }
+  </style>
+</head>
+<body class="text-slate-800 antialiased">
+
+  <!-- =========================================================
+       1. KANVAS 3D & LAYER LABEL ZONA
+  ========================================================== -->
+  <div id="canvas-container" aria-label="Dunia Kampus 3D SMP Negeri 1 Ambulu"></div>
+  <div id="labels-layer"></div>
+
+  <!-- =========================================================
+       2. LAYAR PEMBUKA (SPLASH SCREEN DENGAN LATAR 3D BERPUTAR)
+  ========================================================== -->
+  <div id="intro-overlay" class="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/40 backdrop-blur-[3px] transition-opacity duration-300">
+    <div class="glass-panel w-full max-w-xl rounded-3xl shadow-2xl border border-white/80 overflow-hidden animate-fade-up max-h-[92vh] flex flex-col">
+      <!-- Banner -->
+      <div class="bg-gradient-to-r from-sky-600 via-blue-600 to-indigo-600 p-6 sm:p-7 text-white relative">
+        <div class="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-white/20 text-xs font-bold tracking-wide mb-2.5">
+          <span>🏫 SMP Negeri 1 Ambulu</span>
+          <span>•</span>
+          <span>Kelas 7 SMP</span>
+        </div>
+        <h1 class="text-2xl sm:text-3xl font-extrabold leading-tight tracking-tight">
+          Etika Berteman Sebaya
+        </h1>
+        <p class="text-sky-100 text-xs sm:text-sm mt-1">
+          Game Eksplorasi Kampus 3D Interaktif Berbasis Pendekatan STEM
+        </p>
+      </div>
+
+      <!-- Konten -->
+      <div class="p-5 sm:p-6 overflow-y-auto custom-scroll space-y-4">
+        <p class="text-slate-600 text-sm leading-relaxed">
+          Kendalikan avatar siswa 3D-mu untuk menjelajahi <strong>6 Zona Kampus SMPN 1 Ambulu</strong>! Temui teman-teman di setiap zona, pelajari wawasan <strong>STEM</strong>, selesaikan tantangan kasus, dan raih predikat <em>Duta Etika Sebaya</em>.
+        </p>
+
+        <!-- Ringkasan Kontrol -->
+        <div class="grid grid-cols-3 gap-2 text-center text-[11px] sm:text-xs">
+          <div class="rounded-xl bg-sky-50 border border-sky-200 p-2.5">
+            <div class="text-lg mb-0.5">⌨️</div>
+            <div class="font-bold text-slate-800">WASD / Panah</div>
+            <div class="text-slate-500">Jalan Bebas</div>
+          </div>
+          <div class="rounded-xl bg-emerald-50 border border-emerald-200 p-2.5">
+            <div class="text-lg mb-0.5">👆</div>
+            <div class="font-bold text-slate-800">Klik Tanah/Zona</div>
+            <div class="text-slate-500">Jalan Otomatis</div>
+          </div>
+          <div class="rounded-xl bg-indigo-50 border border-indigo-200 p-2.5">
+            <div class="text-lg mb-0.5">🕹️</div>
+            <div class="font-bold text-slate-800">Joystick Sentuh</div>
+            <div class="text-slate-500">Nyaman di HP</div>
+          </div>
+        </div>
+
+        <!-- Input Nama -->
+        <div>
+          <label for="student-name-input" class="block text-xs font-bold uppercase tracking-wider text-slate-500 mb-1.5">
+            Nama Petualang / Siswa (Opsional)
+          </label>
+          <input
+            id="student-name-input"
+            type="text"
+            maxlength="32"
+            placeholder="Contoh: Bima Pratama (7A)"
+            class="w-full px-4 py-2.5 rounded-xl border border-slate-300 bg-white text-slate-800 text-sm focus:outline-none focus:ring-2 focus:ring-sky-500 transition"
+          />
+        </div>
+
+        <!-- Tujuan Pembelajaran (Collapsible) -->
+        <div id="objectives-box" class="hidden rounded-2xl bg-sky-50 border border-sky-200 p-4 space-y-2 text-xs sm:text-sm text-slate-700">
+          <div class="font-bold text-sky-800">🎯 Tujuan Pembelajaran:</div>
+          <ul class="space-y-1.5 pl-4 list-disc">
+            <li>Memahami konsep dan prinsip dasar etika berteman sebaya.</li>
+            <li>Mengidentifikasi perilaku etis &amp; tidak etis di sekolah maupun dunia maya.</li>
+            <li>Mengambil keputusan bijak yang sesuai norma etika pertemanan sebaya.</li>
+          </ul>
+        </div>
+
+        <!-- Tombol Aksi -->
+        <div class="flex flex-col sm:flex-row gap-2.5 pt-1">
+          <button
+            id="btn-start-3d"
+            type="button"
+            class="flex-1 py-3.5 px-5 rounded-xl bg-gradient-to-r from-sky-500 via-blue-600 to-indigo-600 hover:from-sky-600 hover:to-indigo-700 text-white font-extrabold text-sm sm:text-base shadow-lg shadow-sky-500/30 transition transform active:scale-95 flex items-center justify-center gap-2"
+          >
+            <span>🚀</span>
+            <span>Mulai Petualangan 3D</span>
+          </button>
+          <button
+            id="btn-toggle-objectives"
+            type="button"
+            class="py-3.5 px-4 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold text-xs sm:text-sm transition flex items-center justify-center gap-1.5"
+          >
+            <span>🎯</span>
+            <span>Tujuan Belajar</span>
+          </button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- =========================================================
+       3. TOP HUD (SKOR, HARMONI, PROGRES, SUASANA, AUDIO, EVALUASI)
+  ========================================================== -->
+  <header id="hud-top" class="fixed top-0 left-0 right-0 z-20 p-2 sm:p-3.5 pointer-events-none hidden">
+    <div class="max-w-7xl mx-auto flex flex-wrap items-center justify-between gap-2">
+
+      <!-- Profil & Progres Misi -->
+      <div class="glass-panel pointer-events-auto rounded-2xl shadow-lg border border-white/75 px-3 py-1.5 sm:px-3.5 sm:py-2 flex items-center gap-2.5">
+        <div class="w-8 h-8 sm:w-9 sm:h-9 rounded-xl bg-gradient-to-br from-sky-500 to-indigo-600 text-white flex items-center justify-center font-extrabold text-xs sm:text-sm shadow-sm flex-shrink-0">
+          7
+        </div>
+        <div class="leading-tight">
+          <div id="hud-student-name" class="text-xs sm:text-sm font-bold text-slate-800 max-w-[110px] sm:max-w-[160px] truncate">
+            Siswa Kelas 7
+          </div>
+          <div class="flex items-center gap-1 text-[10px] sm:text-xs font-semibold text-sky-700">
+            <span>Misi:</span>
+            <span id="hud-progress-text" class="px-1.5 py-0.5 rounded-md bg-sky-100 text-sky-800 font-bold">0/6</span>
+          </div>
+        </div>
+      </div>
+
+      <!-- Skor Etika & Harmoni Sosial -->
+      <div class="glass-panel pointer-events-auto rounded-2xl shadow-lg border border-white/75 px-3 py-1.5 sm:px-4 sm:py-2 flex items-center gap-3 sm:gap-4">
+        <div class="text-center">
+          <div class="text-[9px] sm:text-[10px] font-bold uppercase tracking-wider text-slate-500">Skor Etika</div>
+          <div id="hud-score" class="text-sm sm:text-base font-extrabold text-indigo-600 leading-tight">0</div>
+        </div>
+        <div class="h-7 w-px bg-slate-200"></div>
+        <div class="min-w-[85px] sm:min-w-[120px]">
+          <div class="flex items-center justify-between text-[9px] sm:text-[10px] font-bold uppercase tracking-wider text-slate-500 mb-1">
+            <span>Harmoni</span>
+            <span id="hud-harmony-text" class="text-emerald-600">50%</span>
+          </div>
+          <div class="w-full h-2 rounded-full bg-slate-200 overflow-hidden">
+            <div id="hud-harmony-bar" class="h-full rounded-full bg-gradient-to-r from-emerald-400 to-teal-500 transition-all duration-500" style="width: 50%"></div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Tombol Utilitas & Evaluasi -->
+      <div class="pointer-events-auto flex items-center gap-1.5">
+        <button
+          id="btn-atmosphere"
+          type="button"
+          title="Ganti Suasana Waktu (Pagi / Sore / Malam)"
+          class="glass-panel hover:bg-white text-slate-800 font-bold text-xs px-2.5 sm:px-3 py-2 rounded-xl shadow-md border border-white/75 transition active:scale-95 flex items-center gap-1.5"
+        >
+          <span id="atmo-icon">☀️</span>
+          <span id="atmo-label" class="hidden sm:inline">Pagi</span>
+        </button>
+
+        <button
+          id="btn-audio-toggle"
+          type="button"
+          title="Suara On/Off"
+          class="glass-panel hover:bg-white text-slate-800 font-bold text-xs px-2.5 py-2 rounded-xl shadow-md border border-white/75 transition active:scale-95"
+        >
+          🔊
+        </button>
+
+        <button
+          id="btn-open-guide"
+          type="button"
+          title="Panduan Kontrol"
+          class="glass-panel hover:bg-white text-slate-800 font-bold text-xs px-2.5 py-2 rounded-xl shadow-md border border-white/75 transition active:scale-95"
+        >
+          ❓
+        </button>
+
+        <button
+          id="btn-open-eval"
+          type="button"
+          class="bg-gradient-to-r from-emerald-500 to-teal-600 hover:from-emerald-600 hover:to-teal-700 text-white font-extrabold text-xs sm:text-sm px-3 sm:px-3.5 py-2 rounded-xl shadow-lg shadow-emerald-500/25 transition active:scale-95 flex items-center gap-1.5"
+        >
+          <span>📝</span>
+          <span>Evaluasi</span>
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <!-- =========================================================
+       4. TOMBOL AKSI DEKAT ZONA ("Buka Misi [E]")
+  ========================================================== -->
+  <div id="proximity-prompt" class="fixed bottom-20 sm:bottom-24 left-1/2 -translate-x-1/2 z-30 hidden pointer-events-auto">
+    <button
+      id="btn-open-nearby-mission"
+      type="button"
+      class="animate-float bg-gradient-to-r from-amber-500 via-orange-500 to-rose-500 hover:from-amber-600 hover:to-rose-600 text-white font-extrabold text-xs sm:text-sm px-5 py-3 rounded-full shadow-2xl border-2 border-white flex items-center gap-2 transition active:scale-95"
+    >
+      <span id="prompt-zone-icon">✨</span>
+      <span id="prompt-zone-text">Buka Misi</span>
+      <span class="px-2 py-0.5 rounded-md bg-black/25 text-[11px] font-bold">E / Spasi</span>
+    </button>
+  </div>
+
+  <!-- =========================================================
+       5. JOYSTICK VIRTUAL (POJOK KIRI BAWAH UNTUK LAYAR SENTUH)
+  ========================================================== -->
+  <div id="joystick-wrapper" class="fixed bottom-20 left-3 sm:left-5 z-20 hidden pointer-events-auto flex flex-col items-center gap-1">
+    <div id="joystick-base" aria-label="Joystick Virtual Gerak Avatar">
+      <div id="joystick-knob"></div>
+    </div>
+    <span class="text-[10px] font-bold text-white bg-slate-900/55 px-2 py-0.5 rounded-full backdrop-blur-sm">Geser Jalan</span>
+  </div>
+
+  <!-- =========================================================
+       6. BILAH NAVIGASI CEPAT 6 ZONA (BAWAH)
+  ========================================================== -->
+  <nav id="hud-bottom" class="fixed bottom-0 left-0 right-0 z-20 p-2 sm:p-3 pointer-events-none hidden">
+    <div class="max-w-5xl mx-auto">
+      <div class="glass-panel pointer-events-auto rounded-2xl shadow-xl border border-white/75 p-1.5 sm:p-2 flex items-center gap-1.5 overflow-x-auto no-scrollbar">
+        <div id="quick-nav-list" class="flex items-center gap-1.5 mx-auto"></div>
+      </div>
+    </div>
+  </nav>
+
+  <!-- =========================================================
+       7. PANEL MODAL ZONA (MATERI STEM & SIMULASI KEPUTUSAN)
+  ========================================================== -->
+  <div id="zone-modal" class="fixed inset-0 z-40 hidden flex items-end sm:items-center justify-center sm:justify-end p-0 sm:p-4 bg-slate-900/40 backdrop-blur-[2px]">
+    <div class="glass-panel w-full sm:w-[465px] md:w-[505px] h-[86vh] sm:h-[90vh] rounded-t-3xl sm:rounded-3xl shadow-2xl border border-white/85 flex flex-col overflow-hidden animate-fade-up">
+      <!-- Header -->
+      <div class="bg-gradient-to-r from-sky-600 via-blue-600 to-indigo-600 p-4 sm:p-5 text-white flex items-start justify-between gap-3 flex-shrink-0">
+        <div>
+          <div class="flex items-center gap-2 mb-1">
+            <span id="panel-zone-badge" class="px-2.5 py-0.5 rounded-full bg-white/20 text-[11px] font-bold uppercase tracking-wider">Zona 1</span>
+            <span id="panel-status-badge" class="hidden px-2.5 py-0.5 rounded-full bg-emerald-400 text-emerald-950 text-[11px] font-extrabold">✓ Selesai</span>
+          </div>
+          <h2 id="panel-zone-title" class="text-lg sm:text-xl font-extrabold leading-snug">Taman Persahabatan</h2>
+          <p id="panel-zone-subtitle" class="text-sky-100 text-xs sm:text-sm">Topik: Saling Menghargai</p>
+        </div>
+        <button
+          id="btn-close-zone"
+          type="button"
+          aria-label="Tutup panel"
+          class="w-9 h-9 rounded-xl bg-white/20 hover:bg-white/30 text-white font-bold flex items-center justify-center transition flex-shrink-0"
+        >
+          ✕
+        </button>
+      </div>
+
+      <!-- Tab Switcher -->
+      <div class="grid grid-cols-2 bg-slate-100 p-1.5 gap-1.5 flex-shrink-0 border-b border-slate-200">
+        <button id="tab-btn-materi" type="button" class="py-2.5 px-3 rounded-xl text-xs sm:text-sm font-bold transition bg-white text-sky-700 shadow-sm">
+          📘 Materi &amp; STEM
+        </button>
+        <button id="tab-btn-simulasi" type="button" class="py-2.5 px-3 rounded-xl text-xs sm:text-sm font-bold transition text-slate-600 hover:text-slate-900">
+          🧭 Simulasi Keputusan
+        </button>
+      </div>
+
+      <!-- Isi Tab -->
+      <div class="flex-1 overflow-y-auto custom-scroll p-5 space-y-4">
+        <!-- TAB 1: MATERI & STEM -->
+        <div id="tab-content-materi" class="space-y-4">
+          <div class="rounded-2xl bg-white border border-slate-200 p-4 shadow-sm space-y-2.5">
+            <h3 class="text-xs sm:text-sm font-extrabold text-slate-800 uppercase tracking-wide flex items-center gap-2">
+              <span>📖</span>
+              <span>Konsep Inti Etika Sebaya</span>
+            </h3>
+            <p id="materi-desc" class="text-sm text-slate-600 leading-relaxed"></p>
+            <ul id="materi-points" class="space-y-2 pt-1 text-sm text-slate-700"></ul>
+          </div>
+
+          <div class="rounded-2xl bg-gradient-to-br from-indigo-50 via-sky-50 to-emerald-50 border border-sky-200 p-4 space-y-2">
+            <div class="flex items-center justify-between gap-2">
+              <span class="text-xs font-extrabold uppercase tracking-wider text-indigo-700 flex items-center gap-1.5">
+                <span>🔬</span>
+                <span>Wawasan STEM</span>
+              </span>
+              <span id="stem-tag" class="px-2.5 py-0.5 rounded-full bg-indigo-600 text-white text-[11px] font-bold">Science</span>
+            </div>
+            <h4 id="stem-title" class="text-sm font-bold text-slate-800"></h4>
+            <p id="stem-desc" class="text-xs sm:text-sm text-slate-600 leading-relaxed"></p>
+          </div>
+
+          <button
+            id="btn-goto-simulasi"
+            type="button"
+            class="w-full py-3 px-4 rounded-xl bg-sky-600 hover:bg-sky-700 text-white font-bold text-sm shadow-md transition flex items-center justify-center gap-2"
+          >
+            <span>Lanjut ke Simulasi Keputusan</span>
+            <span>→</span>
+          </button>
+        </div>
+
+        <!-- TAB 2: SIMULASI KEPUTUSAN -->
+        <div id="tab-content-simulasi" class="hidden space-y-4">
+          <div class="rounded-2xl bg-amber-50 border border-amber-200 p-4 space-y-1.5">
+            <div class="text-xs font-extrabold uppercase tracking-wider text-amber-800 flex items-center gap-1.5">
+              <span>🎭</span>
+              <span>Kasus Nyata Kelas 7</span>
+            </div>
+            <p id="sim-scenario" class="text-sm text-slate-800 font-medium leading-relaxed"></p>
+          </div>
+
+          <div class="space-y-2.5">
+            <div class="text-xs font-bold uppercase tracking-wider text-slate-500">Pilih Tindakanmu:</div>
+            <div id="sim-options" class="space-y-2.5"></div>
+          </div>
+
+          <!-- Umpan Balik Instan -->
+          <div id="sim-feedback" class="hidden rounded-2xl p-4 border space-y-2 animate-fade-up">
+            <div class="flex items-center justify-between gap-2 flex-wrap">
+              <div id="sim-feedback-title" class="font-extrabold text-sm"></div>
+              <div id="sim-feedback-points" class="text-xs font-bold px-2.5 py-1 rounded-full"></div>
+            </div>
+            <p id="sim-feedback-text" class="text-xs sm:text-sm leading-relaxed"></p>
+            <p id="sim-feedback-impact" class="text-xs font-semibold pt-1.5 border-t border-black/10"></p>
+          </div>
+
+          <button
+            id="btn-finish-zone"
+            type="button"
+            class="hidden w-full py-3 px-4 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-sm shadow-md transition"
+          >
+            🎉 Selesai &amp; Lanjut Jelajah Kampus 3D
+          </button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- =========================================================
+       8. MODAL PANDUAN KONTROL
+  ========================================================== -->
+  <div id="guide-modal" class="fixed inset-0 z-50 hidden flex items-center justify-center p-4 bg-slate-900/50 backdrop-blur-sm">
+    <div class="glass-panel w-full max-w-md rounded-3xl shadow-2xl border border-white/80 overflow-hidden animate-fade-up">
+      <div class="bg-slate-800 text-white px-5 py-4 flex items-center justify-between">
+        <h3 class="font-extrabold text-base flex items-center gap-2">
+          <span>🎮</span>
+          <span>Panduan Petualangan 3D</span>
+        </h3>
+        <button id="btn-close-guide" type="button" class="w-8 h-8 rounded-lg bg-white/15 hover:bg-white/25 flex items-center justify-center">✕</button>
+      </div>
+      <div class="p-5 space-y-3 text-sm text-slate-700">
+        <div class="flex items-start gap-3">
+          <span class="text-xl">🚶</span>
+          <div><strong>Gerakkan Avatar:</strong> Pakai tombol <strong>W A S D / Panah</strong> di keyboard, geser <strong>Joystick Virtual</strong> (kiri bawah), atau <strong>klik langsung tanah/zona</strong> untuk berjalan otomatis.</div>
+        </div>
+        <div class="flex items-start gap-3">
+          <span class="text-xl">🎥</span>
+          <div><strong>Kamera 3D:</strong> Geser layar (drag) untuk memutar kamera di sekitar avatar, dan cubit/gulir roda mouse untuk zoom.</div>
+        </div>
+        <div class="flex items-start gap-3">
+          <span class="text-xl">✨</span>
+          <div><strong>Buka Misi:</strong> Dekati NPC di salah satu dari 6 zona lalu tekan <strong>E / Spasi</strong> atau klik tombol <em>Buka Misi</em>.</div>
+        </div>
+        <div class="flex items-start gap-3">
+          <span class="text-xl">🌅</span>
+          <div><strong>Suasana Waktu:</strong> Klik tombol <strong>Pagi / Sore / Malam</strong> di atas untuk melihat kampus berubah beserta lampu taman yang menyala di malam hari!</div>
+        </div>
+        <button id="btn-ok-guide" type="button" class="w-full mt-2 py-3 rounded-xl bg-sky-600 hover:bg-sky-700 text-white font-bold transition">
+          Siap Berpetualang!
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- =========================================================
+       9. MODAL EVALUASI AKHIR (6 SOAL) & RAPOR ANALISIS STEM
+  ========================================================== -->
+  <div id="eval-modal" class="fixed inset-0 z-50 hidden flex items-center justify-center p-3 sm:p-5 bg-slate-900/60 backdrop-blur-md">
+    <div class="glass-panel w-full max-w-2xl max-h-[92vh] rounded-3xl shadow-2xl border border-white/85 flex flex-col overflow-hidden animate-fade-up">
+      <div class="bg-gradient-to-r from-emerald-600 via-teal-600 to-sky-600 px-5 py-4 text-white flex items-center justify-between flex-shrink-0">
+        <div>
+          <div id="eval-header-tag" class="text-[11px] font-bold uppercase tracking-wider text-emerald-100">Evaluasi Akhir (6 Soal)</div>
+          <h2 id="eval-header-title" class="text-lg sm:text-xl font-extrabold">Uji Pemahaman Etika Sebaya</h2>
+        </div>
+        <button id="btn-close-eval" type="button" class="w-9 h-9 rounded-xl bg-white/20 hover:bg-white/30 flex items-center justify-center font-bold">✕</button>
+      </div>
+
+      <div class="flex-1 overflow-y-auto custom-scroll p-5 sm:p-6">
+        <!-- VIEW A: KUIS -->
+        <div id="eval-quiz-view" class="space-y-4">
+          <div class="space-y-1.5">
+            <div class="flex items-center justify-between text-xs font-bold text-slate-600">
+              <span id="quiz-counter">Soal 1 dari 6</span>
+              <span id="quiz-topic-badge" class="px-2.5 py-0.5 rounded-full bg-sky-100 text-sky-800">Saling Menghargai</span>
+            </div>
+            <div class="w-full h-2.5 rounded-full bg-slate-200 overflow-hidden">
+              <div id="quiz-progress-bar" class="h-full bg-gradient-to-r from-sky-500 to-emerald-500 transition-all duration-300" style="width: 16.6%"></div>
+            </div>
+          </div>
+
+          <div id="quiz-incomplete-notice" class="hidden rounded-xl bg-amber-50 border border-amber-200 px-3.5 py-2.5 text-xs text-amber-800 flex items-center gap-2">
+            <span>💡</span>
+            <span>Kamu baru menyelesaikan <strong id="notice-done-count">0</strong>/6 misi zona 3D. Kamu tetap bisa mengerjakan kuis, atau selesaikan semua zona dulu agar skor maksimal.</span>
+          </div>
+
+          <div class="rounded-2xl bg-white border border-slate-200 p-4 sm:p-5 shadow-sm">
+            <p id="quiz-question-text" class="text-sm sm:text-base font-bold text-slate-800 leading-relaxed"></p>
+          </div>
+
+          <div id="quiz-options-list" class="space-y-2.5"></div>
+
+          <div id="quiz-feedback-box" class="hidden rounded-2xl p-4 border text-xs sm:text-sm space-y-1 animate-fade-up">
+            <div id="quiz-feedback-title" class="font-extrabold"></div>
+            <p id="quiz-feedback-desc" class="leading-relaxed"></p>
+          </div>
+
+          <div class="flex justify-end pt-1">
+            <button id="btn-quiz-next" type="button" class="hidden px-6 py-3 rounded-xl bg-sky-600 hover:bg-sky-700 text-white font-bold text-sm shadow-md transition">
+              Soal Berikutnya →
+            </button>
+          </div>
+        </div>
+
+        <!-- VIEW B: RAPOR ETIKA & ANALISIS STEM -->
+        <div id="eval-report-view" class="hidden space-y-5">
+          <div class="rounded-2xl bg-gradient-to-br from-slate-900 via-indigo-950 to-sky-900 text-white p-5 sm:p-6 text-center space-y-2 shadow-xl">
+            <div class="text-xs font-semibold uppercase tracking-widest text-sky-300">Rapor Etika &amp; Analisis STEM — SMPN 1 Ambulu</div>
+            <div id="report-student-name" class="text-lg font-bold text-white">Siswa Kelas 7</div>
+            <div class="py-1.5">
+              <span id="report-final-score" class="text-5xl font-extrabold bg-gradient-to-r from-emerald-300 to-sky-300 bg-clip-text text-transparent">0%</span>
+            </div>
+            <div class="inline-flex items-center gap-2 px-4 py-1.5 rounded-full bg-white/15 border border-white/20 text-sm font-extrabold text-amber-300">
+              <span id="report-badge-icon">🏆</span>
+              <span id="report-predicate">Duta Etika Sebaya</span>
+            </div>
+            <p id="report-summary-note" class="text-xs sm:text-sm text-slate-300 max-w-md mx-auto pt-1"></p>
+          </div>
+
+          <div class="grid grid-cols-3 gap-2.5">
+            <div class="rounded-2xl bg-white border border-slate-200 p-3 text-center shadow-sm">
+              <div class="text-[11px] font-bold text-slate-500">Misi 3D</div>
+              <div id="report-sim-score" class="text-lg sm:text-xl font-extrabold text-indigo-600 mt-0.5">0/120</div>
+              <div id="report-zones-done" class="text-[11px] text-slate-500">0/6 Zona</div>
+            </div>
+            <div class="rounded-2xl bg-white border border-slate-200 p-3 text-center shadow-sm">
+              <div class="text-[11px] font-bold text-slate-500">Kuis Akhir</div>
+              <div id="report-quiz-score" class="text-lg sm:text-xl font-extrabold text-emerald-600 mt-0.5">0/6</div>
+              <div id="report-quiz-pct" class="text-[11px] text-slate-500">0% Benar</div>
+            </div>
+            <div class="rounded-2xl bg-white border border-slate-200 p-3 text-center shadow-sm">
+              <div class="text-[11px] font-bold text-slate-500">Harmoni Sosial</div>
+              <div id="report-harmony" class="text-lg sm:text-xl font-extrabold text-sky-600 mt-0.5">50%</div>
+              <div class="text-[11px] text-slate-500">Indeks Kelas</div>
+            </div>
+          </div>
+
+          <div class="rounded-2xl bg-white border border-slate-200 p-4 sm:p-5 shadow-sm space-y-3.5">
+            <div class="flex items-center justify-between">
+              <h3 class="text-sm font-extrabold text-slate-800 flex items-center gap-2">
+                <span>📊</span>
+                <span>Grafik Capaian 4 Dimensi STEM</span>
+              </h3>
+              <span class="text-[11px] font-semibold text-slate-400">0–100%</span>
+            </div>
+
+            <div class="space-y-1">
+              <div class="flex justify-between text-xs font-bold">
+                <span class="text-slate-700">🧬 Science (Empati &amp; Psikologi Sosial)</span>
+                <span id="stem-val-science" class="text-rose-600">0%</span>
+              </div>
+              <div class="w-full h-3 rounded-full bg-slate-100 overflow-hidden">
+                <div id="stem-bar-science" class="stem-bar-fill h-full rounded-full bg-gradient-to-r from-rose-500 to-pink-500" style="width: 0%"></div>
+              </div>
+            </div>
+
+            <div class="space-y-1">
+              <div class="flex justify-between text-xs font-bold">
+                <span class="text-slate-700">📱 Technology (Etika Digital &amp; Netiket)</span>
+                <span id="stem-val-tech" class="text-sky-600">0%</span>
+              </div>
+              <div class="w-full h-3 rounded-full bg-slate-100 overflow-hidden">
+                <div id="stem-bar-tech" class="stem-bar-fill h-full rounded-full bg-gradient-to-r from-sky-500 to-cyan-500" style="width: 0%"></div>
+              </div>
+            </div>
+
+            <div class="space-y-1">
+              <div class="flex justify-between text-xs font-bold">
+                <span class="text-slate-700">🛠️ Engineering (Perancangan Solusi Konflik)</span>
+                <span id="stem-val-eng" class="text-amber-600">0%</span>
+              </div>
+              <div class="w-full h-3 rounded-full bg-slate-100 overflow-hidden">
+                <div id="stem-bar-eng" class="stem-bar-fill h-full rounded-full bg-gradient-to-r from-amber-500 to-orange-500" style="width: 0%"></div>
+              </div>
+            </div>
+
+            <div class="space-y-1">
+              <div class="flex justify-between text-xs font-bold">
+                <span class="text-slate-700">📐 Mathematics (Skor, Dampak &amp; Konsistensi)</span>
+                <span id="stem-val-math" class="text-emerald-600">0%</span>
+              </div>
+              <div class="w-full h-3 rounded-full bg-slate-100 overflow-hidden">
+                <div id="stem-bar-math" class="stem-bar-fill h-full rounded-full bg-gradient-to-r from-emerald-500 to-teal-500" style="width: 0%"></div>
+              </div>
+            </div>
+          </div>
+
+          <div class="flex flex-col sm:flex-row gap-2.5 pt-1">
+            <button id="btn-back-to-3d" type="button" class="flex-1 py-3 px-4 rounded-xl bg-sky-600 hover:bg-sky-700 text-white font-bold text-sm shadow-md transition flex items-center justify-center gap-2">
+              <span>🌍</span>
+              <span>Kembali Jelajah 3D</span>
+            </button>
+            <button id="btn-reset-all" type="button" class="flex-1 py-3 px-4 rounded-xl bg-slate-200 hover:bg-slate-300 text-slate-800 font-bold text-sm transition flex items-center justify-center gap-2">
+              <span>🔄</span>
+              <span>Ulangi dari Awal</span>
+            </button>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- =========================================================
+       10. JAVASCRIPT: AUDIO, DATA KURIKULUM, AVATAR & ENGINE 3D
+  ========================================================== -->
+  <script>
+    (function () {
+      'use strict';
+
+      /* =======================================================
+         A. WEB AUDIO API SYNTHESIZER (TANPA FILE EKSTERNAL)
+      ======================================================== */
+      const SoundFX = {
+        ctx: null,
+        muted: false,
+        init() {
+          if (!this.ctx) {
+            const AudioCtx = window.AudioContext || window.webkitAudioContext;
+            if (AudioCtx) this.ctx = new AudioCtx();
+          }
+          if (this.ctx && this.ctx.state === 'suspended') {
+            this.ctx.resume();
+          }
+        },
+        playTone(freq, type, duration, gainVal, delay = 0) {
+          if (this.muted) return;
+          try {
+            this.init();
+            if (!this.ctx) return;
+            const now = this.ctx.currentTime + delay;
+            const osc = this.ctx.createOscillator();
+            const gain = this.ctx.createGain();
+            osc.type = type;
+            osc.frequency.setValueAtTime(freq, now);
+            gain.gain.setValueAtTime(gainVal, now);
+            gain.gain.exponentialRampToValueAtTime(0.001, now + duration);
+            osc.connect(gain);
+            gain.connect(this.ctx.destination);
+            osc.start(now);
+            osc.stop(now + duration);
+          } catch (_) { /* Abaikan jika browser membatasi audio */ }
+        },
+        click() {
+          this.playTone(620, 'sine', 0.08, 0.09);
+        },
+        openModal() {
+          this.playTone(440, 'triangle', 0.1, 0.08, 0);
+          this.playTone(660, 'triangle', 0.14, 0.08, 0.06);
+        },
+        success() {
+          this.playTone(523.25, 'sine', 0.16, 0.12, 0);     // C5
+          this.playTone(659.25, 'sine', 0.16, 0.12, 0.09);  // E5
+          this.playTone(783.99, 'sine', 0.22, 0.13, 0.18);  // G5
+          this.playTone(1046.5, 'triangle', 0.35, 0.14, 0.28); // C6
+        },
+        warn() {
+          this.playTone(392, 'triangle', 0.16, 0.1, 0);
+          this.playTone(349.23, 'triangle', 0.24, 0.09, 0.12);
+        },
+        error() {
+          this.playTone(260, 'sawtooth', 0.15, 0.07, 0);
+          this.playTone(210, 'sawtooth', 0.28, 0.07, 0.13);
+        },
+        fanfare() {
+          const notes = [523.25, 659.25, 783.99, 1046.5];
+          notes.forEach((f, i) => this.playTone(f, 'triangle', 0.3, 0.12, i * 0.11));
+        }
+      };
+
+      /* =======================================================
+         B. DATA KURIKULUM 6 ZONA & STEM (SMP KELAS 7)
+      ======================================================== */
+      const ZONES_DATA = [
+        {
+          id: 1,
+          shortName: 'Taman Persahabatan',
+          title: 'Taman Persahabatan',
+          topic: 'Saling Menghargai',
+          icon: '🤝',
+          position: { x: -10.5, y: 0, z: 7.5 },
+          approachPos: { x: -8.2, z: 9.8 },
+          color: 0x0ea5e9,
+          stemCategory: 'Engineering',
+          materiDesc:
+            'Saling menghargai adalah fondasi utama pertemanan sebaya. Di sekolah, setiap teman memiliki latar belakang, hobi, kemampuan, dan pendapat yang berbeda. Menghargai perbedaan membuat suasana kelas tetap rukun dan nyaman.',
+          materiPoints: [
+            'Mendengarkan dengan sungguh-sungguh saat teman berbicara tanpa memotong.',
+            'Tidak mengejek perbedaan fisik, logat daerah, maupun minat belajar teman.',
+            'Menghormati keputusan bersama saat bekerja kelompok di kelas.'
+          ],
+          stemTitle: 'Merancang Komunikasi Setara dalam Tim',
+          stemDesc:
+            'Dalam prinsip Engineering (rekayasa sosial), sebuah kelompok belajar ibarat jembatan: setiap komponen memiliki fungsi berbeda namun saling menopang. Menghargai ide setiap anggota mencegah keretakan tim dan menghasilkan solusi yang lebih kuat.',
+          scenario:
+            'Saat kerja kelompok IPS, Rafi mengusulkan ide poster yang berbeda dari rencanamu. Beberapa teman mulai menertawakan ide Rafi. Apa yang sebaiknya kamu lakukan?',
+          options: [
+            {
+              label: 'A',
+              text: 'Meminta teman-teman tenang, mendengarkan alasan Rafi terlebih dahulu, lalu menggabungkan ide terbaik bersama.',
+              type: 'ethical',
+              points: 20,
+              harmony: 15,
+              feedbackTitle: 'Tepat & Sangat Etis!',
+              feedbackText:
+                'Kamu menunjukkan sikap menghargai pendapat dan kepemimpinan positif. Mendengarkan sebelum menilai membuat Rafi merasa diterima dan memicu ide kolaboratif.',
+              impact: 'Dampak: Kepercayaan diri teman meningkat & kerja sama tim makin solid.'
+            },
+            {
+              label: 'B',
+              text: 'Diam saja karena malas berdebat, lalu tetap memakai rencanamu sendiri tanpa bertanya lagi pada Rafi.',
+              type: 'passive',
+              points: 5,
+              harmony: 0,
+              feedbackTitle: 'Kurang Tepat (Pasif)',
+              feedbackText:
+                'Meski tidak ikut mengejek, membiarkan teman ditertawakan dan mengabaikan idenya tetap membuatnya merasa tidak dihargai.',
+              impact: 'Dampak: Teman menjadi enggan berkontribusi di tugas berikutnya.'
+            },
+            {
+              label: 'C',
+              text: 'Ikut menertawakan ide Rafi agar terlihat kompak dengan teman-teman yang lain.',
+              type: 'unethical',
+              points: -10,
+              harmony: -15,
+              feedbackTitle: 'Tidak Etis!',
+              feedbackText:
+                'Menertawakan pendapat teman melanggar norma saling menghargai dan menciptakan lingkungan belajar yang tidak aman.',
+              impact: 'Dampak: Memicu rasa malu, menarik diri, dan merusak persahabatan.'
+            }
+          ]
+        },
+        {
+          id: 2,
+          shortName: 'Gazebo Empati',
+          title: 'Gazebo Empati',
+          topic: 'Empati & Kepedulian',
+          icon: '💚',
+          position: { x: 10.5, y: 0, z: 7.5 },
+          approachPos: { x: 8.2, z: 9.8 },
+          color: 0x10b981,
+          stemCategory: 'Science',
+          materiDesc:
+            'Empati adalah kemampuan merasakan dan memahami perasaan teman seolah-olah kita berada di posisinya. Empati bukan sekadar rasa kasihan, melainkan dorongan tulus untuk hadir dan membantu dengan cara yang tepat.',
+          materiPoints: [
+            'Peka terhadap perubahan ekspresi atau suasana hati teman yang sedang sedih.',
+            'Menawarkan bantuan atau menjadi pendengar yang baik tanpa menghakimi.',
+            'Menjaga kerahasiaan curhatan pribadi teman agar kepercayaannya terjaga.'
+          ],
+          stemTitle: 'Biologi Otak: Hormon Oksitosin vs Kortisol',
+          stemDesc:
+            'Secara Science (biologi & psikologi), saat seseorang menerima empati, otak melepaskan hormon Oksitosin yang menenangkan jantung dan menurunkan hormon stres (Kortisol). Sebaliknya, pengabaian meningkatkan kortisol yang mengganggu fokus belajar.',
+          scenario:
+            'Di jam istirahat, kamu melihat Nadia duduk sendirian di gazebo dengan mata berkaca-kaca karena nilai ulangannya turun drastis. Apa respons terbaikmu?',
+          options: [
+            {
+              label: 'A',
+              text: 'Membiarkannya sendiri lalu bercerita ke teman sekelas bahwa Nadia menangis karena nilainya jelek.',
+              type: 'unethical',
+              points: -10,
+              harmony: -15,
+              feedbackTitle: 'Tidak Etis!',
+              feedbackText:
+                'Menyebarkan kesedihan teman sebagai bahan gosip adalah sikap nir-empati yang memperberat tekanan emosionalnya.',
+              impact: 'Dampak: Hormon stres (kortisol) teman melonjak dan kepercayaan hancur.'
+            },
+            {
+              label: 'B',
+              text: 'Mendekatinya dengan lembut, menanyakan kabarnya, mendengarkan ceritanya, dan menawarkan belajar bersama.',
+              type: 'ethical',
+              points: 20,
+              harmony: 15,
+              feedbackTitle: 'Penuh Empati & Tepat!',
+              feedbackText:
+                'Kehadiranmu yang tulus dan tawaran belajar bersama memberikan rasa aman emosional sekaligus solusi nyata agar Nadia bangkit kembali.',
+              impact: 'Dampak: Hormon oksitosin meningkat, stres menurun, persahabatan makin erat.'
+            },
+            {
+              label: 'C',
+              text: 'Hanya melambaikan tangan dari jauh tanpa menyapa karena takut ikut merasa sedih.',
+              type: 'passive',
+              points: 5,
+              harmony: 0,
+              feedbackTitle: 'Kurang Tepat (Pasif)',
+              feedbackText:
+                'Niatmu tidak buruk, tetapi teman yang sedang terpuruk membutuhkan perhatian nyata, meski sekadar sapaan hangat dan telinga yang mendengar.',
+              impact: 'Dampak: Teman tetap merasa kesepian menghadapi masalahnya.'
+            }
+          ]
+        },
+        {
+          id: 3,
+          shortName: 'Pos Kejujuran',
+          title: 'Pos Kejujuran',
+          topic: 'Kejujuran dalam Pertemanan',
+          icon: '⚖️',
+          position: { x: -12.5, y: 0, z: -2.0 },
+          approachPos: { x: -9.5, z: -1.5 },
+          color: 0xf59e0b,
+          stemCategory: 'Mathematics',
+          materiDesc:
+            'Kejujuran adalah kesesuaian antara perkataan, niat, dan perbuatan. Dalam pergaulan sebaya, kejujuran membangun kepercayaan (trust) yang bernilai sangat mahal—mudah rusak oleh satu kebohongan, namun butuh waktu lama untuk pulih.',
+          materiPoints: [
+            'Berani mengakui kesalahan dan meminta maaf dengan tulus tanpa mencari alasan.',
+            'Mengembalikan barang pinjaman atau barang temuan kepada pemiliknya.',
+            'Tidak menyontek atau mengajak teman berbohong demi menutupi pelanggaran.'
+          ],
+          stemTitle: 'Kalkulasi Probabilitas Kepercayaan Sosial',
+          stemDesc:
+            'Dalam kacamata Mathematics (logika & statistik), kepercayaan tumbuh bertahap (+1 setiap tindakan jujur), tetapi satu kebohongan menurunkan indeks kepercayaan secara drastis hingga >50%. Konsistensi jujur adalah strategi terbaik jangka panjang.',
+          scenario:
+            'Kamu tidak sengaja menjatuhkan penggaris besi milik Dimas hingga bengkok saat meminjamnya. Dimas sedang ke kantin dan tidak melihat kejadian itu. Apa keputusanmu?',
+          options: [
+            {
+              label: 'A',
+              text: 'Menaruh penggaris itu kembali di mejanya diam-diam dan berpura-pura tidak tahu apa-apa.',
+              type: 'unethical',
+              points: -10,
+              harmony: -15,
+              feedbackTitle: 'Tidak Etis!',
+              feedbackText:
+                'Menyembunyikan kesalahan berarti mengkhianati kepercayaan teman yang sudah berbaik hati meminjamkan barangnya.',
+              impact: 'Dampak: Memicu saling curiga di kelas dan merusak reputasimu.'
+            },
+            {
+              label: 'B',
+              text: 'Menunggu Dimas kembali, jujur mengakui kesalahan, meminta maaf, dan bertanggung jawab menggantinya.',
+              type: 'ethical',
+              points: 20,
+              harmony: 15,
+              feedbackTitle: 'Jujur & Bertanggung Jawab!',
+              feedbackText:
+                'Keberanian mengakui kesalahan dan menawarkan tanggung jawab menunjukkan kedewasaan karakter. Dimas justru akan makin menghargai integritasmu.',
+              impact: 'Dampak: Indeks kepercayaan naik tajam dan masalah selesai dengan damai.'
+            },
+            {
+              label: 'C',
+              text: 'Mengembalikannya sambil berbisik pelan lalu langsung pergi agar tidak ditanya lebih lanjut.',
+              type: 'passive',
+              points: 5,
+              harmony: 0,
+              feedbackTitle: 'Kurang Tepat (Setengah Hati)',
+              feedbackText:
+                'Kamu sudah berniat mengembalikan, tetapi menghindar dari penjelasan dan tanggung jawab bisa menimbulkan salah paham.',
+              impact: 'Dampak: Teman merasa bingung dan agak kecewa.'
+            }
+          ]
+        },
+        {
+          id: 4,
+          shortName: 'Lapangan Candaan',
+          title: 'Lapangan Candaan Sehat',
+          topic: 'Batasan dalam Bercanda',
+          icon: '⚽',
+          position: { x: 12.5, y: 0, z: -2.0 },
+          approachPos: { x: 9.5, z: -1.5 },
+          color: 0xec4899,
+          stemCategory: 'Engineering',
+          materiDesc:
+            'Bercanda membuat persahabatan ceria dan akrab, tetapi candaan memiliki batas yang jelas. Candaan yang sehat membuat SEMUA pihak tertawa bersama—bukan menertawakan kekurangan atau penderitaan satu orang.',
+          materiPoints: [
+            'Hindari body shaming, mengejek nama orang tua, atau prank berbahaya (menarik kursi).',
+            'Segera berhenti begitu melihat teman tampak tidak nyaman, diam, atau tersinggung.',
+            'Ucapkan maaf jika candaan terlanjur menyakiti, jangan membela diri dengan "Baper amat sih!".'
+          ],
+          stemTitle: 'Prinsip Batas Aman (Safety Margin) dalam Pergaulan',
+          stemDesc:
+            'Dalam Engineering, setiap struktur memiliki batas aman (safety margin) agar tidak runtuh. Begitu pula bercanda: ketika batas kenyamanan teman terlampaui, candaan berubah menjadi penghinaan atau kecelakaan fisik.',
+          scenario:
+            'Saat istirahat di lapangan, seorang teman mengajakmu membuat "prank" menyembunyikan sepatu Bagas agar semua orang tertawa saat Bagas kebingungan mencari sepatunya.',
+          options: [
+            {
+              label: 'A',
+              text: 'Menolak ajakan itu dengan tegas namun santai, dan mengusulkan permainan bola bersama yang seru bagi semua.',
+              type: 'ethical',
+              points: 20,
+              harmony: 15,
+              feedbackTitle: 'Bijak & Mengerti Batasan!',
+              feedbackText:
+                'Kamu berhasil membedakan humor sehat dengan tindakan merugikan. Mengalihkan ke permainan bersama menjaga keseruan tanpa menyakiti siapa pun.',
+              impact: 'Dampak: Suasana bermain tetap gembira, aman, dan inklusif.'
+            },
+            {
+              label: 'B',
+              text: 'Tidak ikut menyembunyikan, tetapi ikut menonton dan tertawa saat Bagas kebingungan.',
+              type: 'passive',
+              points: 5,
+              harmony: 0,
+              feedbackTitle: 'Kurang Tepat (Pasif)',
+              feedbackText:
+                'Menertawakan teman yang sedang dirugikan sama saja mendukung candaan yang kelewatan batas.',
+              impact: 'Dampak: Bagas merasa tidak punya pembela dan tersinggung.'
+            },
+            {
+              label: 'C',
+              text: 'Ikut menyembunyikan sepatu Bagas lalu merekam ekspresi paniknya supaya lucu.',
+              type: 'unethical',
+              points: -10,
+              harmony: -15,
+              feedbackTitle: 'Tidak Etis & Melampaui Batas!',
+              feedbackText:
+                'Menyembunyikan barang milik teman dan merekam kesusahannya bukanlah candaan, melainkan bentuk perundungan yang melanggar hak teman.',
+              impact: 'Dampak: Menimbulkan sakit hati, kemarahan, dan potensi sanksi sekolah.'
+            }
+          ]
+        },
+        {
+          id: 5,
+          shortName: 'Pos Pelindung',
+          title: 'Pos Pelindung (Anti-Bullying)',
+          topic: 'Anti-Perundungan (Bullying)',
+          icon: '🛡️',
+          position: { x: -7.5, y: 0, z: -10.5 },
+          approachPos: { x: -6.2, z: -7.5 },
+          color: 0xef4444,
+          stemCategory: 'Science',
+          materiDesc:
+            'Perundungan (bullying) adalah perilaku menyakiti secara berulang dan disengaja—baik fisik (mendorong, memukul), verbal (mengejek, mengancam), maupun sosial (mengucilkan). Sekolah adalah ruang aman bagi setiap siswa.',
+          materiPoints: [
+            'Jadilah "Upstander" (pembela yang peduli), bukan penonton diam (bystander) atau pelaku.',
+            'Dampingi korban agar tidak merasa sendirian dan segera laporkan pada Guru BK atau Wali Kelas.',
+            'Berani berkata "STOP" dengan tenang namun tegas saat melihat perilaku merendahkan.'
+          ],
+          stemTitle: 'Dampak Psikologis Jangka Panjang Perundungan',
+          stemDesc:
+            'Penelitian Science (neuropsikologi remaja) membuktikan bahwa perundungan berulang memicu kecemasan kronis, menurunkan daya ingat di area hipokampus otak, dan membuat korban takut ke sekolah. Dukungan satu teman saja mampu memotong risiko trauma.',
+          scenario:
+            'Kamu melihat siswa baru kelas 7 selalu dikucilkan dan sering diambil bekalnya secara paksa oleh sekelompok anak di belakang kantin. Apa langkah terbaikmu?',
+          options: [
+            {
+              label: 'A',
+              text: 'Pura-pura tidak melihat dan segera menjauh karena takut ikut jadi sasaran.',
+              type: 'passive',
+              points: 5,
+              harmony: 0,
+              feedbackTitle: 'Kurang Tepat (Bystander)',
+              feedbackText:
+                'Rasa takut itu wajar, tetapi diam sepenuhnya membuat pelaku merasa perbuatannya dibiarkan. Kamu bisa melapor secara aman kepada guru tanpa harus berkelahi.',
+              impact: 'Dampak: Perundungan terus berlanjut dan korban semakin tertekan.'
+            },
+            {
+              label: 'B',
+              text: 'Ikut mengejek siswa baru tersebut agar dianggap keren oleh kelompok pelaku.',
+              type: 'unethical',
+              points: -10,
+              harmony: -15,
+              feedbackTitle: 'Tidak Etis (Pelaku Bullying)!',
+              feedbackText:
+                'Ikut merundung demi pengakuan adalah tindakan salah besar yang merusak masa depan teman dan melanggar tata tertib sekolah.',
+              impact: 'Dampak: Trauma psikologis mendalam pada korban dan rusaknya budaya sekolah.'
+            },
+            {
+              label: 'C',
+              text: 'Mengajak siswa baru tersebut menjauh ke area ramai, menemaninya, dan melaporkan kejadiannya kepada Guru BK/Wali Kelas.',
+              type: 'ethical',
+              points: 20,
+              harmony: 15,
+              feedbackTitle: 'Luar Biasa — Jiwa Upstander!',
+              feedbackText:
+                'Kamu bertindak cerdas dan aman: melindungi korban tanpa kekerasan, lalu melibatkan pihak sekolah (Guru BK) untuk penanganan tepat.',
+              impact: 'Dampak: Korban merasa aman, rantai perundungan terputus, sekolah harmonis.'
+            }
+          ]
+        },
+        {
+          id: 6,
+          shortName: 'Kios Netiket Digital',
+          title: 'Kios Netiket Digital',
+          topic: 'Etika Media Sosial (Netiket)',
+          icon: '📱',
+          position: { x: 7.5, y: 0, z: -10.5 },
+          approachPos: { x: 6.2, z: -7.5 },
+          color: 0x6366f1,
+          stemCategory: 'Technology',
+          materiDesc:
+            'Etika berteman tidak berhenti di gerbang sekolah—aturan kesopanan juga berlaku di grup WhatsApp kelas, Instagram, TikTok, dan game online. Terapkan prinsip THINK: True, Helpful, Inspiring, Necessary, Kind.',
+          materiPoints: [
+            'Minta izin terlebih dahulu sebelum mengunggah foto atau video yang menampilkan wajah teman.',
+            'Hindari komentar kasar, menyebarkan hoaks, atau membuat stiker foto aib teman (cyberbullying).',
+            'Ingat bahwa jejak digital (digital footprint) bersifat permanen.'
+          ],
+          stemTitle: 'Jejak Digital & Algoritma Penyebaran Informasi',
+          stemDesc:
+            'Dalam Technology (literasi digital), setiap unggahan atau tangkapan layar dapat tersebar eksponensial dalam hitungan detik lewat algoritma media sosial. Sekali diunggah, konten sulit dihapus sepenuhnya (jejak digital permanen).',
+          scenario:
+            'Di grup chat kelas, seseorang mengirim foto editan memalukan wajah salah satu teman sekelas untuk dijadikan stiker lelucon. Apa yang kamu lakukan?',
+          options: [
+            {
+              label: 'A',
+              text: 'Menyimpan stikernya lalu meneruskannya ke grup lain supaya makin ramai.',
+              type: 'unethical',
+              points: -10,
+              harmony: -15,
+              feedbackTitle: 'Tidak Etis (Cyberbullying)!',
+              feedbackText:
+                'Menyebarkan foto aib tanpa izin termasuk perundungan siber (cyberbullying) yang melanggar etika digital dan merusak kesehatan mental korban.',
+              impact: 'Dampak: Jejak digital negatif menyebar luas dan melukai harga diri teman.'
+            },
+            {
+              label: 'B',
+              text: 'Mengingatkan dengan sopan di grup agar tidak menyebarkan foto teman tanpa izin dan meminta foto tersebut dihapus.',
+              type: 'ethical',
+              points: 20,
+              harmony: 15,
+              feedbackTitle: 'Cerdas & Beretika Digital!',
+              feedbackText:
+                'Kamu menerapkan prinsip netiket dengan berani dan santun. Menghentikan penyebaran sejak awal mencegah cyberbullying di grup kelas.',
+              impact: 'Dampak: Grup kelas menjadi ruang digital yang aman, sopan, dan suportif.'
+            },
+            {
+              label: 'C',
+              text: 'Hanya membaca pesannya tanpa berkomentar dan tetap menyimpan fotonya di galeri HP.',
+              type: 'passive',
+              points: 5,
+              harmony: 0,
+              feedbackTitle: 'Kurang Tepat (Pasif)',
+              feedbackText:
+                'Meski tidak menyebarkan, menyimpan foto aib teman tanpa izin tetap berisiko disalahgunakan dan tidak membantu menghentikan candaan siber yang keliru.',
+              impact: 'Dampak: Kebiasaan tidak sehat di grup chat tetap berlanjut.'
+            }
+          ]
+        }
+      ];
+
+      /* =======================================================
+         C. DATA KUIS EVALUASI AKHIR (6 SOAL STUDI KASUS)
+      ======================================================== */
+      const QUIZ_DATA = [
+        {
+          id: 1,
+          topic: 'Saling Menghargai',
+          question:
+            'Saat diskusi kelompok di kelas 7, dua temanmu berbeda pendapat mengenai cara mempresentasikan tugas IPA hingga suasana tegang. Sikap paling tepat yang mencerminkan etika saling menghargai adalah...',
+          options: [
+            'Memihak teman yang paling dekat denganmu saja agar cepat selesai.',
+            'Menjadi penengah, mendengarkan kelebihan kedua ide, lalu mengajak voting atau menggabungkannya.',
+            'Keluar dari kelompok dan mengerjakan tugas sendirian.',
+            'Menyuruh keduanya diam dan memaksakan idemu sendiri.'
+          ],
+          correctIndex: 1,
+          explanation:
+            'Menjadi penengah dan menghargai kedua sudut pandang adalah wujud rekayasa solusi konflik (Engineering) sekaligus sikap saling menghargai.'
+        },
+        {
+          id: 2,
+          topic: 'Empati & Science',
+          question:
+            'Secara ilmiah (psikologi & biologi), mengapa mendengarkan keluh kesah teman dengan penuh empati sangat bermanfaat bagi kesehatannya?',
+          options: [
+            'Karena membuat hormon stres (kortisol) meningkat tajam.',
+            'Karena empati membantu otak melepaskan hormon oksitosin yang menenangkan dan menurunkan stres.',
+            'Karena teman akan lupa dengan semua pelajaran sekolahnya.',
+            'Karena empati membuat kita tidak perlu lagi belajar kelompok.'
+          ],
+          correctIndex: 1,
+          explanation:
+            'Dukungan empatik merangsang hormon oksitosin yang memberi rasa aman dan menekan hormon kortisol (stres), sehingga kondisi emosional lebih stabil.'
+        },
+        {
+          id: 3,
+          topic: 'Kejujuran',
+          question:
+            'Kamu menemukan dompet berisi uang jajan di dekat pos kejujuran sekolah dan tidak ada orang lain di sekitar. Tindakan berintegritas yang harus kamu lakukan adalah...',
+          options: [
+            'Mengambil uangnya sedikit sebagai "upah penemu" lalu membuang dompetnya.',
+            'Menyimpannya di tas sendiri sampai ada yang bertanya.',
+            'Segera menyerahkannya kepada guru piket atau bagian kesiswaan agar diumumkan ke pemiliknya.',
+            'Memfotonya untuk status media sosial tanpa mengembalikannya.'
+          ],
+          correctIndex: 2,
+          explanation:
+            'Menyerahkan barang temuan kepada pihak sekolah adalah bentuk kejujuran tertinggi yang menjaga rasa aman dan saling percaya di SMPN 1 Ambulu.'
+        },
+        {
+          id: 4,
+          topic: 'Batasan Bercanda',
+          question:
+            'Manakah ciri utama yang membedakan "candaan sehat" dengan "penghinaan/ejekan" dalam pertemanan sebaya?',
+          options: [
+            'Candaan sehat hanya menertawakan kekurangan fisik teman yang pendiam.',
+            'Candaan sehat membuat semua pihak ikut tertawa nyaman dan berhenti jika ada yang keberatan.',
+            'Candaan sehat selalu menggunakan kata-kata "jangan baper dong".',
+            'Candaan sehat harus direkam video agar viral di media sosial.'
+          ],
+          correctIndex: 1,
+          explanation:
+            'Batas aman (safety margin) bercanda adalah kenyamanan bersama. Jika satu pihak merasa terluka atau terpojok, candaan harus segera dihentikan.'
+        },
+        {
+          id: 5,
+          topic: 'Anti-Perundungan',
+          question:
+            'Jika kamu menyaksikan teman sekelasmu mengalami perundungan (bullying) di sekolah, peran "Upstander" yang paling tepat adalah...',
+          options: [
+            'Merekam kejadiannya untuk ditonton bersama teman lain.',
+            'Diam saja karena itu bukan urusanmu.',
+            'Membalas pelaku dengan kekerasan fisik yang lebih keras.',
+            'Mendampingi korban ke tempat aman dan segera melapor kepada Wali Kelas atau Guru BK.'
+          ],
+          correctIndex: 3,
+          explanation:
+            'Upstander melindungi korban dengan cara yang aman dan bijaksana serta melibatkan guru agar masalah diselesaikan secara edukatif.'
+        },
+        {
+          id: 6,
+          topic: 'Etika Media Sosial',
+          question:
+            'Sebelum mengunggah foto bersama teman atau menulis komentar di media sosial, prinsip netiket yang wajib diterapkan adalah...',
+          options: [
+            'Meminta izin teman yang ada di foto serta memastikan konten benar, sopan, dan tidak menyakiti.',
+            'Langsung unggah saja karena semua orang pasti suka difoto diam-diam.',
+            'Menulis komentar pedas memakai akun anonim agar tidak ketahuan.',
+            'Membagikan rumor yang belum jelas kebenarannya supaya terlihat paling update.'
+          ],
+          correctIndex: 0,
+          explanation:
+            'Menghormati privasi (minta izin) dan menerapkan prinsip THINK (saring sebelum sharing) menjaga jejak digital tetap positif dan aman.'
+        }
+      ];
+
+      /* =======================================================
+         D. STATE APLIKASI
+      ======================================================== */
+      const state = {
+        studentName: 'Siswa Kelas 7',
+        ethicsScore: 0,
+        harmony: 50,
+        zoneResults: {},
+        activeZoneId: null,
+        nearbyZoneId: null,
+        quizIndex: 0,
+        quizAnswers: {},
+        quizFinished: false,
+        introDismissed: false,
+        atmosphereIndex: 0 // 0: Pagi, 1: Sore, 2: Malam
+      };
+
+      const ATMOSPHERES = [
+        {
+          key: 'morning',
+          label: 'Pagi',
+          icon: '☀️',
+          sky: 0x93c5fd,
+          fog: 0xbae6fd,
+          hemiSky: 0xe0f2fe,
+          hemiGround: 0x4ade80,
+          hemiInt: 0.78,
+          dirColor: 0xfffbeb,
+          dirInt: 1.05,
+          dirPos: [18, 28, 16],
+          lampsOn: false,
+          starsOpacity: 0
+        },
+        {
+          key: 'sunset',
+          label: 'Sore',
+          icon: '🌅',
+          sky: 0xfdba74,
+          fog: 0xfed7aa,
+          hemiSky: 0xfecdd3,
+          hemiGround: 0x65a30d,
+          hemiInt: 0.62,
+          dirColor: 0xfb923c,
+          dirInt: 0.95,
+          dirPos: [-24, 12, 18],
+          lampsOn: true,
+          lampScale: 0.5,
+          starsOpacity: 0.15
+        },
+        {
+          key: 'night',
+          label: 'Malam',
+          icon: '🌙',
+          sky: 0x0f172a,
+          fog: 0x1e293b,
+          hemiSky: 0x334155,
+          hemiGround: 0x0f172a,
+          hemiInt: 0.42,
+          dirColor: 0x93c5fd,
+          dirInt: 0.45,
+          dirPos: [-14, 24, -12],
+          lampsOn: true,
+          lampScale: 1.25,
+          starsOpacity: 1.0
+        }
+      ];
+
+      /* =======================================================
+         E. UTILITAS TEKSTUR PROSEDURAL (KANVAS 2D)
+      ======================================================== */
+      function createSignTexture(title, subtitle, bgColor, textColor, accentColor) {
+        const canvas = document.createElement('canvas');
+        canvas.width = 512;
+        canvas.height = 256;
+        const ctx = canvas.getContext('2d');
+        ctx.fillStyle = bgColor;
+        ctx.fillRect(0, 0, 512, 256);
+        ctx.strokeStyle = accentColor;
+        ctx.lineWidth = 14;
+        ctx.strokeRect(12, 12, 488, 232);
+        ctx.fillStyle = textColor;
+        ctx.font = '800 44px "Plus Jakarta Sans", Arial, sans-serif';
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillText(title, 256, subtitle ? 98 : 128);
+        if (subtitle) {
+          ctx.fillStyle = accentColor;
+          ctx.font = '700 26px "Inter", Arial, sans-serif';
+          ctx.fillText(subtitle, 256, 162);
+        }
+        const tex = new THREE.CanvasTexture(canvas);
+        tex.needsUpdate = true;
+        return tex;
+      }
+
+      function createFlagTexture() {
+        const canvas = document.createElement('canvas');
+        canvas.width = 256;
+        canvas.height = 128;
+        const ctx = canvas.getContext('2d');
+        ctx.fillStyle = '#ef4444';
+        ctx.fillRect(0, 0, 256, 64);
+        ctx.fillStyle = '#ffffff';
+        ctx.fillRect(0, 64, 256, 64);
+        const tex = new THREE.CanvasTexture(canvas);
+        tex.needsUpdate = true;
+        return tex;
+      }
+
+      function createPhoneScreenTexture() {
+        const canvas = document.createElement('canvas');
+        canvas.width = 256;
+        canvas.height = 512;
+        const ctx = canvas.getContext('2d');
+        const grad = ctx.createLinearGradient(0, 0, 0, 512);
+        grad.addColorStop(0, '#0ea5e9');
+        grad.addColorStop(1, '#4f46e5');
+        ctx.fillStyle = grad;
+        ctx.fillRect(0, 0, 256, 512);
+
+        ctx.fillStyle = 'rgba(255,255,255,0.22)';
+        ctx.fillRect(0, 0, 256, 66);
+        ctx.fillStyle = '#ffffff';
+        ctx.font = 'bold 22px Arial';
+        ctx.textAlign = 'center';
+        ctx.fillText('NETIKET DIGITAL', 128, 42);
+
+        ctx.fillStyle = '#ffffff';
+        ctx.fillRect(24, 96, 176, 56);
+        ctx.fillStyle = '#0f172a';
+        ctx.font = 'bold 16px Arial';
+        ctx.textAlign = 'left';
+        ctx.fillText('Saring sebelum', 36, 120);
+        ctx.fillText('sharing ya! 😊', 36, 140);
+
+        ctx.fillStyle = '#a7f3d0';
+        ctx.fillRect(56, 174, 176, 56);
+        ctx.fillStyle = '#064e3b';
+        ctx.fillText('Sopan di dunia', 68, 198);
+        ctx.fillText('maya & nyata 👍', 68, 218);
+
+        ctx.fillStyle = 'rgba(255,255,255,0.92)';
+        ctx.fillRect(28, 276, 200, 170);
+        ctx.fillStyle = '#4f46e5';
+        ctx.font = '800 24px Arial';
+        ctx.textAlign = 'center';
+        ctx.fillText('T.H.I.N.K.', 128, 316);
+        ctx.fillStyle = '#334155';
+        ctx.font = '600 15px Arial';
+        ctx.fillText('True • Helpful', 128, 355);
+        ctx.fillText('Inspiring • Necessary', 128, 384);
+        ctx.fillText('Kind 💙', 128, 412);
+
+        const tex = new THREE.CanvasTexture(canvas);
+        tex.needsUpdate = true;
+        return tex;
+      }
+
+      /* =======================================================
+         F. ENGINE 3D: SCENE, AVATAR, NPC, PARTIKEL & KONTROL
+      ======================================================== */
+      let scene, camera, renderer, controls, clock;
+      let hemiLight, dirLight, starsPoints;
+      let groundMesh;
+      let flagMesh, flagOrigPos;
+
+      const schoolWindowMats = [];
+      const streetLampBulbs = [];
+      const streetLampLights = [];
+      const zoneBeacons = [];
+      const zoneLabelAnchors = {};
+      const zoneHitboxes = [];
+      const floatingObjects = [];
+      const swayingTrees = [];
+      const animatedNPCs = [];
+      const pondRipples = [];
+      const activeParticles = [];
+      let clickRipple = null;
+
+      // Avatar Player Object & Movement State
+      const player = {
+        group: null,
+        leftLeg: null,
+        rightLeg: null,
+        leftArm: null,
+        rightArm: null,
+        bodyGroup: null,
+        ring: null,
+        speed: 7.2,
+        walkPhase: 0,
+        targetPos: null,
+        autoOpenZoneId: null
+      };
+
+      // Input State (Keyboard + Virtual Joystick)
+      const keys = { w: false, a: false, s: false, d: false, up: false, down: false, left: false, right: false };
+      const joyInput = { x: 0, y: 0, active: false };
+
+      // Pointer & Raycaster
+      const raycaster = new THREE.Raycaster();
+      const pointerNDC = new THREE.Vector2();
+      let pointerDownPos = { x: 0, y: 0 };
+
+      function initThreeJS() {
+        const container = document.getElementById('canvas-container');
+        clock = new THREE.Clock();
+
+        scene = new THREE.Scene();
+        scene.background = new THREE.Color(0x93c5fd);
+        scene.fog = new THREE.Fog(0xbae6fd, 38, 95);
+
+        const w = container.clientWidth || window.innerWidth;
+        const h = container.clientHeight || window.innerHeight;
+        camera = new THREE.PerspectiveCamera(46, w / h, 0.1, 180);
+        camera.position.set(0, 12, 22);
+
+        renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
+        renderer.setSize(w, h);
+        renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+        renderer.shadowMap.enabled = true;
+        renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+        container.appendChild(renderer.domElement);
+
+        controls = new THREE.OrbitControls(camera, renderer.domElement);
+        controls.target.set(0, 1.5, 4);
+        controls.enableDamping = true;
+        controls.dampingFactor = 0.08;
+        controls.maxPolarAngle = Math.PI / 2 - 0.08;
+        controls.minPolarAngle = 0.22;
+        controls.minDistance = 6;
+        controls.maxDistance = 30;
+        controls.enablePan = false;
+
+        // Lights
+        hemiLight = new THREE.HemisphereLight(0xe0f2fe, 0x4ade80, 0.78);
+        hemiLight.position.set(0, 35, 0);
+        scene.add(hemiLight);
+
+        dirLight = new THREE.DirectionalLight(0xfffbeb, 1.05);
+        dirLight.position.set(18, 28, 16);
+        dirLight.castShadow = true;
+        dirLight.shadow.mapSize.width = 2048;
+        dirLight.shadow.mapSize.height = 2048;
+        dirLight.shadow.camera.near = 5;
+        dirLight.shadow.camera.far = 80;
+        const d = 28;
+        dirLight.shadow.camera.left = -d;
+        dirLight.shadow.camera.right = d;
+        dirLight.shadow.camera.top = d;
+        dirLight.shadow.camera.bottom = -d;
+        dirLight.shadow.bias = -0.0005;
+        scene.add(dirLight);
+
+        // Starfield (muncul saat Sore/Malam)
+        buildStarfield();
+
+        // Lingkungan Kampus SMPN 1 Ambulu
+        buildCampusWorld();
+
+        // 6 Zona Interaktif + NPC
+        buildAllZones();
+
+        // Avatar Siswa 3D yang Dapat Dikendalikan
+        buildPlayerAvatar();
+
+        // Label HTML & Nav Bawah
+        createFloatingLabels();
+        createQuickNavBar();
+
+        // Terapkan Suasana Awal (Pagi Cerah)
+        applyAtmosphere(0);
+
+        // Event Listeners
+        window.addEventListener('resize', onWindowResize);
+        renderer.domElement.addEventListener('pointerdown', onPointerDown);
+        renderer.domElement.addEventListener('pointerup', onPointerUp);
+        renderer.domElement.addEventListener('pointermove', onPointerMoveHover);
+      }
+
+      /* --- Langit Bintang untuk Mode Malam --- */
+      function buildStarfield() {
+        const count = 450;
+        const positions = new Float32Array(count * 3);
+        for (let i = 0; i < count; i++) {
+          const theta = Math.random() * Math.PI * 2;
+          const phi = Math.random() * Math.PI * 0.45;
+          const r = 75 + Math.random() * 20;
+          positions[i * 3] = r * Math.sin(phi) * Math.cos(theta);
+          positions[i * 3 + 1] = r * Math.cos(phi) + 8;
+          positions[i * 3 + 2] = r * Math.sin(phi) * Math.sin(theta);
+        }
+        const geo = new THREE.BufferGeometry();
+        geo.setAttribute('position', new THREE.BufferAttribute(positions, 3));
+        const mat = new THREE.PointsMaterial({ color: 0xffffff, size: 0.65, transparent: true, opacity: 0 });
+        starsPoints = new THREE.Points(geo, mat);
+        scene.add(starsPoints);
+      }
+
+      /* --- Dunia Kampus SMPN 1 Ambulu --- */
+      function buildCampusWorld() {
+        // Tanah Rumput
+        const groundGeo = new THREE.CircleGeometry(46, 56);
+        const groundMat = new THREE.MeshLambertMaterial({ color: 0x5ec269 });
+        groundMesh = new THREE.Mesh(groundGeo, groundMat);
+        groundMesh.rotation.x = -Math.PI / 2;
+        groundMesh.receiveShadow = true;
+        scene.add(groundMesh);
+
+        // Plaza Pusat & Jalan Setapak
+        const pathMat = new THREE.MeshLambertMaterial({ color: 0xe2e8f0 });
+        const plaza = new THREE.Mesh(new THREE.CylinderGeometry(4.4, 4.5, 0.06, 36), pathMat);
+        plaza.position.set(0, 0.03, 0);
+        plaza.receiveShadow = true;
+        scene.add(plaza);
+
+        const plazaBorder = new THREE.Mesh(
+          new THREE.TorusGeometry(4.45, 0.14, 8, 40),
+          new THREE.MeshLambertMaterial({ color: 0x94a3b8 })
+        );
+        plazaBorder.rotation.x = Math.PI / 2;
+        plazaBorder.position.y = 0.08;
+        scene.add(plazaBorder);
+
+        // Jalan setapak penghubung ke 6 zona
+        ZONES_DATA.forEach((z) => {
+          const dist = Math.hypot(z.position.x, z.position.z);
+          const angle = Math.atan2(z.position.x, z.position.z);
+          const path = new THREE.Mesh(new THREE.BoxGeometry(1.6, 0.05, dist), pathMat);
+          path.position.set(z.position.x / 2, 0.025, z.position.z / 2);
+          path.rotation.y = angle;
+          path.receiveShadow = true;
+          scene.add(path);
+        });
+
+        // Tiang Bendera + Bendera Merah Putih Berkibar Dinamis
+        const poleBase = new THREE.Mesh(
+          new THREE.CylinderGeometry(0.7, 0.9, 0.55, 8),
+          new THREE.MeshLambertMaterial({ color: 0xf1f5f9 })
+        );
+        poleBase.position.set(0, 0.27, -1.6);
+        poleBase.castShadow = true;
+        poleBase.receiveShadow = true;
+        scene.add(poleBase);
+
+        const pole = new THREE.Mesh(
+          new THREE.CylinderGeometry(0.06, 0.08, 6.8, 8),
+          new THREE.MeshStandardMaterial({ color: 0xe2e8f0, metalness: 0.45, roughness: 0.3 })
+        );
+        pole.position.set(0, 3.6, -1.6);
+        pole.castShadow = true;
+        scene.add(pole);
+
+        const flagGeo = new THREE.PlaneGeometry(2.1, 1.15, 14, 6);
+        flagGeo.translate(1.05, 0, 0); // Pivot di sisi tiang
+        flagOrigPos = flagGeo.attributes.position.array.slice();
+        const flagMat = new THREE.MeshLambertMaterial({ map: createFlagTexture(), side: THREE.DoubleSide });
+        flagMesh = new THREE.Mesh(flagGeo, flagMat);
+        flagMesh.position.set(0.06, 6.3, -1.6);
+        flagMesh.castShadow = true;
+        scene.add(flagMesh);
+
+        // Kolam Taman dengan Efek Riak Air (di sisi selatan plaza)
+        const pondGroup = new THREE.Group();
+        pondGroup.position.set(0, 0, 11.5);
+        const pondRim = new THREE.Mesh(
+          new THREE.TorusGeometry(2.8, 0.28, 10, 32),
+          new THREE.MeshLambertMaterial({ color: 0x94a3b8 })
+        );
+        pondRim.rotation.x = Math.PI / 2;
+        pondRim.position.y = 0.16;
+        pondRim.receiveShadow = true;
+        pondGroup.add(pondRim);
+
+        const water = new THREE.Mesh(
+          new THREE.CircleGeometry(2.72, 32),
+          new THREE.MeshStandardMaterial({ color: 0x0ea5e9, roughness: 0.15, metalness: 0.2, transparent: true, opacity: 0.88 })
+        );
+        water.rotation.x = -Math.PI / 2;
+        water.position.y = 0.12;
+        pondGroup.add(water);
+
+        // 2 cincin riak air beranimasi
+        for (let r = 0; r < 2; r++) {
+          const rip = new THREE.Mesh(
+            new THREE.RingGeometry(0.35, 0.44, 24),
+            new THREE.MeshBasicMaterial({ color: 0xe0f2fe, transparent: true, opacity: 0.7, side: THREE.DoubleSide })
+          );
+          rip.rotation.x = -Math.PI / 2;
+          rip.position.y = 0.14;
+          pondGroup.add(rip);
+          pondRipples.push({ mesh: rip, phase: r * 0.5 });
+        }
+
+        // Daun teratai
+        [[-1.1, 0.7], [1.2, -0.5], [0.6, 1.3]].forEach(([lx, lz]) => {
+          const pad = new THREE.Mesh(
+            new THREE.CylinderGeometry(0.35, 0.35, 0.04, 10),
+            new THREE.MeshLambertMaterial({ color: 0x16a34a })
+          );
+          pad.position.set(lx, 0.15, lz);
+          pondGroup.add(pad);
+        });
+        scene.add(pondGroup);
+
+        // Gedung Sekolah SMPN 1 AMBULU (Utara, z = -18.5)
+        const schoolGroup = new THREE.Group();
+        schoolGroup.position.set(0, 0, -18.5);
+
+        const mainWall = new THREE.Mesh(
+          new THREE.BoxGeometry(20, 5.2, 5.6),
+          new THREE.MeshLambertMaterial({ color: 0xf8fafc })
+        );
+        mainWall.position.y = 2.6;
+        mainWall.castShadow = true;
+        mainWall.receiveShadow = true;
+        schoolGroup.add(mainWall);
+
+        const baseStripe = new THREE.Mesh(
+          new THREE.BoxGeometry(20.1, 0.7, 5.7),
+          new THREE.MeshLambertMaterial({ color: 0x0284c7 })
+        );
+        baseStripe.position.y = 0.35;
+        schoolGroup.add(baseStripe);
+
+        const roof = new THREE.Mesh(
+          new THREE.ConeGeometry(14.5, 3.2, 4),
+          new THREE.MeshLambertMaterial({ color: 0xc2410c })
+        );
+        roof.position.set(0, 6.7, 0);
+        roof.rotation.y = Math.PI / 4;
+        roof.scale.set(1.06, 1, 0.42);
+        roof.castShadow = true;
+        schoolGroup.add(roof);
+
+        const porch = new THREE.Mesh(
+          new THREE.BoxGeometry(6.8, 0.38, 2.4),
+          new THREE.MeshLambertMaterial({ color: 0xcbd5e1 })
+        );
+        porch.position.set(0, 0.19, 3.6);
+        porch.receiveShadow = true;
+        schoolGroup.add(porch);
+
+        [-2.6, 2.6].forEach((px) => {
+          const pillar = new THREE.Mesh(
+            new THREE.CylinderGeometry(0.2, 0.2, 4.6, 8),
+            new THREE.MeshLambertMaterial({ color: 0x0284c7 })
+          );
+          pillar.position.set(px, 2.3, 4.3);
+          pillar.castShadow = true;
+          schoolGroup.add(pillar);
+        });
+
+        const door = new THREE.Mesh(
+          new THREE.BoxGeometry(2.3, 2.9, 0.2),
+          new THREE.MeshLambertMaterial({ color: 0x78350f })
+        );
+        door.position.set(0, 1.6, 2.8);
+        schoolGroup.add(door);
+
+        // Jendela Sekolah (Menyala hangat di Mode Malam!)
+        [-7.4, -5.0, 5.0, 7.4].forEach((wx) => {
+          const winMat = new THREE.MeshStandardMaterial({
+            color: 0x7dd3fc,
+            emissive: 0x000000,
+            emissiveIntensity: 0,
+            roughness: 0.2
+          });
+          schoolWindowMats.push(winMat);
+          const win = new THREE.Mesh(new THREE.BoxGeometry(1.5, 1.5, 0.18), winMat);
+          win.position.set(wx, 2.7, 2.8);
+          schoolGroup.add(win);
+        });
+
+        // Papan Nama "SMPN 1 AMBULU"
+        const signTex = createSignTexture(
+          'SMPN 1 AMBULU',
+          'KAMPUS RAMAH ANAK & BERKARAKTER',
+          '#0f172a',
+          '#ffffff',
+          '#38bdf8'
+        );
+        const signBoard = new THREE.Mesh(
+          new THREE.BoxGeometry(7.8, 1.6, 0.25),
+          new THREE.MeshLambertMaterial({ map: signTex })
+        );
+        signBoard.position.set(0, 4.6, 4.35);
+        signBoard.castShadow = true;
+        schoolGroup.add(signBoard);
+        scene.add(schoolGroup);
+
+        // Lampu Taman (6 titik di sekitar plaza & jalan)
+        const lampPositions = [
+          [-5.2, 4.5], [5.2, 4.5], [-6.2, -4.8], [6.2, -4.8], [-4.5, 11.5], [4.5, 11.5]
+        ];
+        lampPositions.forEach(([lx, lz]) => {
+          const lamp = createStreetLamp();
+          lamp.position.set(lx, 0, lz);
+          scene.add(lamp);
+        });
+
+        // Pepohonan Low-Poly (Bergoyang lembut)
+        const treeCoords = [
+          [-17, -14], [-19, -7], [-18, 4], [-16, 13],
+          [17, -14], [19, -7], [18, 4], [16, 13],
+          [-9, 16], [9, 16], [-13, -18], [13, -18]
+        ];
+        treeCoords.forEach(([tx, tz], idx) => {
+          const tree = createLowPolyTree(0.9 + (idx % 3) * 0.22);
+          tree.position.set(tx, 0, tz);
+          scene.add(tree);
+          swayingTrees.push({ mesh: tree, phase: idx * 0.8 });
+        });
+
+        // Awan Melayang
+        [[-18, 17, -22], [16, 19, -24], [0, 20, -28], [-24, 16, 5], [24, 18, 6]].forEach(([cx, cy, cz], i) => {
+          const cloud = createLowPolyCloud();
+          cloud.position.set(cx, cy, cz);
+          scene.add(cloud);
+          floatingObjects.push({ mesh: cloud, baseY: cy, speed: 0.45, amp: 0.3, driftX: 0.45 + (i % 2) * 0.2 });
+        });
+      }
+
+      function createStreetLamp() {
+        const g = new THREE.Group();
+        const post = new THREE.Mesh(
+          new THREE.CylinderGeometry(0.07, 0.1, 3.4, 8),
+          new THREE.MeshLambertMaterial({ color: 0x334155 })
+        );
+        post.position.y = 1.7;
+        post.castShadow = true;
+        g.add(post);
+
+        const bulbMat = new THREE.MeshStandardMaterial({
+          color: 0xfef08a,
+          emissive: 0xfde047,
+          emissiveIntensity: 0
+        });
+        streetLampBulbs.push(bulbMat);
+
+        const bulb = new THREE.Mesh(new THREE.SphereGeometry(0.24, 10, 10), bulbMat);
+        bulb.position.y = 3.5;
+        g.add(bulb);
+
+        const ptLight = new THREE.PointLight(0xfde047, 0, 11, 1.8);
+        ptLight.position.y = 3.3;
+        g.add(ptLight);
+        streetLampLights.push(ptLight);
+
+        return g;
+      }
+
+      function createLowPolyTree(scale = 1) {
+        const group = new THREE.Group();
+        const trunk = new THREE.Mesh(
+          new THREE.CylinderGeometry(0.24, 0.36, 1.9, 6),
+          new THREE.MeshLambertMaterial({ color: 0x78350f })
+        );
+        trunk.position.y = 0.95;
+        trunk.castShadow = true;
+        group.add(trunk);
+
+        const c1 = new THREE.Mesh(
+          new THREE.ConeGeometry(1.55, 2.4, 7),
+          new THREE.MeshLambertMaterial({ color: 0x16a34a })
+        );
+        c1.position.y = 2.5;
+        c1.castShadow = true;
+        group.add(c1);
+
+        const c2 = new THREE.Mesh(
+          new THREE.ConeGeometry(1.18, 1.95, 7),
+          new THREE.MeshLambertMaterial({ color: 0x22c55e })
+        );
+        c2.position.y = 3.65;
+        c2.castShadow = true;
+        group.add(c2);
+
+        group.scale.setScalar(scale);
+        return group;
+      }
+
+      function createLowPolyCloud() {
+        const g = new THREE.Group();
+        const mat = new THREE.MeshLambertMaterial({ color: 0xffffff, transparent: true, opacity: 0.92 });
+        const p1 = new THREE.Mesh(new THREE.DodecahedronGeometry(1.5, 0), mat);
+        const p2 = new THREE.Mesh(new THREE.DodecahedronGeometry(1.05, 0), mat);
+        p2.position.set(1.35, -0.2, 0);
+        const p3 = new THREE.Mesh(new THREE.DodecahedronGeometry(1.15, 0), mat);
+        p3.position.set(-1.25, -0.25, 0.2);
+        g.add(p1, p2, p3);
+        return g;
+      }
+
+      /* --- Karakter NPC Siswa 3D Beranimasi --- */
+      function createNPCCharacter(shirtColor, pantsColor, waveHand = false) {
+        const group = new THREE.Group();
+
+        const head = new THREE.Mesh(
+          new THREE.SphereGeometry(0.28, 10, 10),
+          new THREE.MeshLambertMaterial({ color: 0xfde68a })
+        );
+        head.position.y = 1.62;
+        head.castShadow = true;
+        group.add(head);
+
+        const hair = new THREE.Mesh(
+          new THREE.SphereGeometry(0.295, 10, 10, 0, Math.PI * 2, 0, Math.PI * 0.56),
+          new THREE.MeshLambertMaterial({ color: 0x1e293b })
+        );
+        hair.position.y = 1.65;
+        group.add(hair);
+
+        const torso = new THREE.Mesh(
+          new THREE.CylinderGeometry(0.22, 0.26, 0.65, 8),
+          new THREE.MeshLambertMaterial({ color: shirtColor })
+        );
+        torso.position.y = 1.05;
+        torso.castShadow = true;
+        group.add(torso);
+
+        // Dasi biru SMP
+        const tie = new THREE.Mesh(
+          new THREE.BoxGeometry(0.08, 0.34, 0.06),
+          new THREE.MeshLambertMaterial({ color: 0x1d4ed8 })
+        );
+        tie.position.set(0, 1.12, 0.23);
+        group.add(tie);
+
+        // Tangan kiri & kanan
+        const armMat = new THREE.MeshLambertMaterial({ color: shirtColor });
+        const leftArm = new THREE.Mesh(new THREE.CylinderGeometry(0.07, 0.06, 0.52, 6), armMat);
+        leftArm.position.set(-0.31, 1.06, 0);
+        group.add(leftArm);
+
+        const rightArmPivot = new THREE.Group();
+        rightArmPivot.position.set(0.31, 1.28, 0);
+        const rightArm = new THREE.Mesh(new THREE.CylinderGeometry(0.07, 0.06, 0.52, 6), armMat);
+        rightArm.position.y = -0.22;
+        rightArmPivot.add(rightArm);
+        group.add(rightArmPivot);
+
+        // Kaki
+        const legMat = new THREE.MeshLambertMaterial({ color: pantsColor });
+        [-0.11, 0.11].forEach((lx) => {
+          const leg = new THREE.Mesh(new THREE.CylinderGeometry(0.085, 0.075, 0.72, 6), legMat);
+          leg.position.set(lx, 0.38, 0);
+          leg.castShadow = true;
+          group.add(leg);
+        });
+
+        animatedNPCs.push({ group, head, rightArmPivot, waveHand, phase: Math.random() * Math.PI * 2 });
+        return group;
+      }
+
+      /* --- Avatar Siswa 3D yang Dikendalikan User --- */
+      function buildPlayerAvatar() {
+        const root = new THREE.Group();
+        root.position.set(0, 0, 5.2);
+
+        // Cincin cahaya di bawah kaki
+        const ring = new THREE.Mesh(
+          new THREE.RingGeometry(0.48, 0.64, 24),
+          new THREE.MeshBasicMaterial({ color: 0x38bdf8, side: THREE.DoubleSide, transparent: true, opacity: 0.85 })
+        );
+        ring.rotation.x = -Math.PI / 2;
+        ring.position.y = 0.07;
+        root.add(ring);
+        player.ring = ring;
+
+        const bodyGroup = new THREE.Group();
+        root.add(bodyGroup);
+        player.bodyGroup = bodyGroup;
+
+        // Kaki Kiri & Kanan (dengan pivot di pinggul)
+        const pantsMat = new THREE.MeshLambertMaterial({ color: 0x1e3a8a }); // Biru dongker SMP
+        const shoeMat = new THREE.MeshLambertMaterial({ color: 0x0f172a });
+
+        function makeLeg(xOffset) {
+          const pivot = new THREE.Group();
+          pivot.position.set(xOffset, 0.72, 0);
+          const leg = new THREE.Mesh(new THREE.CylinderGeometry(0.095, 0.08, 0.62, 8), pantsMat);
+          leg.position.y = -0.31;
+          leg.castShadow = true;
+          pivot.add(leg);
+          const shoe = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.12, 0.26), shoeMat);
+          shoe.position.set(0, -0.64, 0.04);
+          shoe.castShadow = true;
+          pivot.add(shoe);
+          return pivot;
+        }
+        player.leftLeg = makeLeg(-0.13);
+        player.rightLeg = makeLeg(0.13);
+        bodyGroup.add(player.leftLeg, player.rightLeg);
+
+        // Badan (Seragam Putih SMP)
+        const shirtMat = new THREE.MeshLambertMaterial({ color: 0xffffff });
+        const torso = new THREE.Mesh(new THREE.BoxGeometry(0.52, 0.66, 0.32), shirtMat);
+        torso.position.y = 1.05;
+        torso.castShadow = true;
+        bodyGroup.add(torso);
+
+        // Dasi Merah
+        const redTie = new THREE.Mesh(
+          new THREE.BoxGeometry(0.09, 0.36, 0.05),
+          new THREE.MeshLambertMaterial({ color: 0xef4444 })
+        );
+        redTie.position.set(0, 1.08, 0.17);
+        bodyGroup.add(redTie);
+
+        // Tas Punggung (Backpack)
+        const backpack = new THREE.Mesh(
+          new THREE.BoxGeometry(0.42, 0.48, 0.22),
+          new THREE.MeshLambertMaterial({ color: 0x0284c7 })
+        );
+        backpack.position.set(0, 1.08, -0.25);
+        backpack.castShadow = true;
+        bodyGroup.add(backpack);
+
+        // Tangan Kiri & Kanan (pivot di bahu)
+        const skinMat = new THREE.MeshLambertMaterial({ color: 0xfde68a });
+        function makeArm(xOffset) {
+          const pivot = new THREE.Group();
+          pivot.position.set(xOffset, 1.32, 0);
+          const sleeve = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.075, 0.26, 8), shirtMat);
+          sleeve.position.y = -0.13;
+          sleeve.castShadow = true;
+          pivot.add(sleeve);
+          const forearm = new THREE.Mesh(new THREE.CylinderGeometry(0.068, 0.06, 0.3, 8), skinMat);
+          forearm.position.y = -0.39;
+          forearm.castShadow = true;
+          pivot.add(forearm);
+          return pivot;
+        }
+        player.leftArm = makeArm(-0.34);
+        player.rightArm = makeArm(0.34);
+        bodyGroup.add(player.leftArm, player.rightArm);
+
+        // Kepala & Rambut & Mata
+        const head = new THREE.Mesh(new THREE.SphereGeometry(0.31, 14, 14), skinMat);
+        head.position.y = 1.68;
+        head.castShadow = true;
+        bodyGroup.add(head);
+
+        const hair = new THREE.Mesh(
+          new THREE.SphereGeometry(0.325, 14, 14, 0, Math.PI * 2, 0, Math.PI * 0.56),
+          new THREE.MeshLambertMaterial({ color: 0x1e293b })
+        );
+        hair.position.y = 1.71;
+        bodyGroup.add(hair);
+
+        const eyeMat = new THREE.MeshBasicMaterial({ color: 0x0f172a });
+        [-0.1, 0.1].forEach((ex) => {
+          const eye = new THREE.Mesh(new THREE.SphereGeometry(0.036, 8, 8), eyeMat);
+          eye.position.set(ex, 1.7, 0.28);
+          bodyGroup.add(eye);
+        });
+
+        scene.add(root);
+        player.group = root;
+      }
+
+      /* --- 6 Zona Interaktif + NPC + Beacon --- */
+      function buildAllZones() {
+        ZONES_DATA.forEach((zone) => {
+          const g = new THREE.Group();
+          g.position.set(zone.position.x, 0, zone.position.z);
+
+          // Pedestal
+          const pad = new THREE.Mesh(
+            new THREE.CylinderGeometry(2.65, 2.85, 0.16, 28),
+            new THREE.MeshLambertMaterial({ color: 0xf8fafc })
+          );
+          pad.position.y = 0.08;
+          pad.receiveShadow = true;
+          g.add(pad);
+
+          // Cincin Suar Bercahaya (Beacon)
+          const beacon = new THREE.Mesh(
+            new THREE.TorusGeometry(2.8, 0.11, 10, 40),
+            new THREE.MeshBasicMaterial({ color: 0xfacc15, transparent: true, opacity: 0.9 })
+          );
+          beacon.rotation.x = Math.PI / 2;
+          beacon.position.y = 0.2;
+          g.add(beacon);
+          zoneBeacons.push({ mesh: beacon, zoneId: zone.id });
+
+          // Model Spesifik Tiap Zona + NPC
+          if (zone.id === 1) {
+            // Zona 1: Taman Persahabatan
+            const wood = new THREE.MeshLambertMaterial({ color: 0xb45309 });
+            const seat = new THREE.Mesh(new THREE.BoxGeometry(2.6, 0.14, 0.72), wood);
+            seat.position.set(0, 0.62, -0.5);
+            seat.castShadow = true;
+            g.add(seat);
+            const back = new THREE.Mesh(new THREE.BoxGeometry(2.6, 0.62, 0.12), wood);
+            back.position.set(0, 1.02, -0.82);
+            back.castShadow = true;
+            g.add(back);
+
+            const npc1 = createNPCCharacter(0xffffff, 0x1d4ed8, true);
+            npc1.position.set(-0.7, 0.16, 0.6);
+            npc1.rotation.y = 0.6;
+            g.add(npc1);
+
+            const npc2 = createNPCCharacter(0x38bdf8, 0x1e3a8a, false);
+            npc2.position.set(0.7, 0.16, 0.5);
+            npc2.rotation.y = -0.7;
+            g.add(npc2);
+
+            zoneLabelAnchors[zone.id] = new THREE.Vector3(zone.position.x, 2.75, zone.position.z);
+          } else if (zone.id === 2) {
+            // Zona 2: Gazebo Empati
+            const wood = new THREE.MeshLambertMaterial({ color: 0x92400e });
+            [[-1.3, -1.3], [1.3, -1.3], [-1.3, 1.3], [1.3, 1.3]].forEach(([px, pz]) => {
+              const post = new THREE.Mesh(new THREE.CylinderGeometry(0.1, 0.1, 2.6, 8), wood);
+              post.position.set(px, 1.4, pz);
+              post.castShadow = true;
+              g.add(post);
+            });
+            const roof = new THREE.Mesh(
+              new THREE.ConeGeometry(2.6, 1.35, 4),
+              new THREE.MeshLambertMaterial({ color: 0x059669 })
+            );
+            roof.position.y = 3.35;
+            roof.rotation.y = Math.PI / 4;
+            roof.castShadow = true;
+            g.add(roof);
+
+            const npc1 = createNPCCharacter(0xffffff, 0x1e40af, true);
+            npc1.position.set(-0.55, 0.16, 0.2);
+            npc1.rotation.y = 0.8;
+            g.add(npc1);
+
+            const npc2 = createNPCCharacter(0xa7f3d0, 0x1e3a8a, false);
+            npc2.position.set(0.55, 0.16, 0.2);
+            npc2.rotation.y = -0.8;
+            g.add(npc2);
+
+            const heart = new THREE.Mesh(
+              new THREE.OctahedronGeometry(0.34, 0),
+              new THREE.MeshStandardMaterial({ color: 0xf43f5e, emissive: 0x9f1239, roughness: 0.2 })
+            );
+            heart.position.set(0, 2.35, 0);
+            g.add(heart);
+            floatingObjects.push({ mesh: heart, baseY: 2.35, speed: 2.4, amp: 0.15, spin: true });
+
+            zoneLabelAnchors[zone.id] = new THREE.Vector3(zone.position.x, 4.35, zone.position.z);
+          } else if (zone.id === 3) {
+            // Zona 3: Pos Kejujuran
+            const standMat = new THREE.MeshLambertMaterial({ color: 0xd97706 });
+            const table = new THREE.Mesh(new THREE.BoxGeometry(2.0, 0.95, 0.9), standMat);
+            table.position.set(0, 0.62, -0.35);
+            table.castShadow = true;
+            g.add(table);
+
+            const box = new THREE.Mesh(
+              new THREE.BoxGeometry(0.5, 0.42, 0.42),
+              new THREE.MeshLambertMaterial({ color: 0x0ea5e9 })
+            );
+            box.position.set(-0.45, 1.3, -0.35);
+            g.add(box);
+
+            const board = new THREE.Mesh(
+              new THREE.BoxGeometry(2.4, 1.15, 0.14),
+              new THREE.MeshLambertMaterial({
+                map: createSignTexture('POS KEJUJURAN', 'JUJUR ITU HEBAT', '#fffbeb', '#92400e', '#f59e0b')
+              })
+            );
+            board.position.set(0, 2.3, -0.75);
+            board.castShadow = true;
+            g.add(board);
+
+            const npc = createNPCCharacter(0xfef08a, 0x1e3a8a, true);
+            npc.position.set(0.75, 0.16, 0.75);
+            npc.rotation.y = 0.6;
+            g.add(npc);
+
+            zoneLabelAnchors[zone.id] = new THREE.Vector3(zone.position.x, 3.35, zone.position.z);
+          } else if (zone.id === 4) {
+            // Zona 4: Lapangan Candaan Sehat
+            const court = new THREE.Mesh(
+              new THREE.BoxGeometry(3.8, 0.08, 2.9),
+              new THREE.MeshLambertMaterial({ color: 0x38bdf8 })
+            );
+            court.position.y = 0.17;
+            court.receiveShadow = true;
+            g.add(court);
+
+            const goalMat = new THREE.MeshLambertMaterial({ color: 0xffffff });
+            [-0.9, 0.9].forEach((gx) => {
+              const post = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.06, 1.5, 8), goalMat);
+              post.position.set(gx, 0.92, -1.1);
+              g.add(post);
+            });
+            const bar = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.06, 1.9, 8), goalMat);
+            bar.rotation.z = Math.PI / 2;
+            bar.position.set(0, 1.65, -1.1);
+            g.add(bar);
+
+            const ball = new THREE.Mesh(
+              new THREE.IcosahedronGeometry(0.32, 1),
+              new THREE.MeshStandardMaterial({ color: 0xf97316, roughness: 0.35 })
+            );
+            ball.position.set(0, 0.65, 0.4);
+            ball.castShadow = true;
+            g.add(ball);
+            floatingObjects.push({ mesh: ball, baseY: 0.65, speed: 3.4, amp: 0.25, spin: true });
+
+            const npc = createNPCCharacter(0xf472b6, 0x1e3a8a, true);
+            npc.position.set(-1.1, 0.2, 0.65);
+            npc.rotation.y = 0.9;
+            g.add(npc);
+
+            zoneLabelAnchors[zone.id] = new THREE.Vector3(zone.position.x, 2.75, zone.position.z);
+          } else if (zone.id === 5) {
+            // Zona 5: Pos Pelindung (Anti-Bullying)
+            const base = new THREE.Mesh(
+              new THREE.BoxGeometry(2.2, 0.7, 1.1),
+              new THREE.MeshLambertMaterial({ color: 0x475569 })
+            );
+            base.position.set(0, 0.45, -0.4);
+            base.castShadow = true;
+            g.add(base);
+
+            const monument = new THREE.Mesh(
+              new THREE.BoxGeometry(2.6, 1.45, 0.24),
+              new THREE.MeshLambertMaterial({
+                map: createSignTexture('STOP BULLYING!', 'SEKOLAH AMAN • SALING JAGA', '#dc2626', '#ffffff', '#fde047')
+              })
+            );
+            monument.position.set(0, 1.95, -0.4);
+            monument.castShadow = true;
+            g.add(monument);
+
+            const shield = new THREE.Mesh(
+              new THREE.OctahedronGeometry(0.36, 0),
+              new THREE.MeshStandardMaterial({ color: 0xfacc15, emissive: 0x854d0e, metalness: 0.35, roughness: 0.25 })
+            );
+            shield.position.set(0, 3.15, -0.4);
+            g.add(shield);
+            floatingObjects.push({ mesh: shield, baseY: 3.15, speed: 2.2, amp: 0.14, spin: true });
+
+            const npc = createNPCCharacter(0xffffff, 0x1e3a8a, true);
+            npc.position.set(0.85, 0.16, 0.8);
+            npc.rotation.y = -0.35;
+            g.add(npc);
+
+            zoneLabelAnchors[zone.id] = new THREE.Vector3(zone.position.x, 3.9, zone.position.z);
+          } else if (zone.id === 6) {
+            // Zona 6: Kios Netiket Digital (Holografik Berputar)
+            const stand = new THREE.Mesh(
+              new THREE.CylinderGeometry(0.95, 1.25, 0.55, 12),
+              new THREE.MeshLambertMaterial({ color: 0x312e81 })
+            );
+            stand.position.set(0, 0.4, -0.3);
+            stand.castShadow = true;
+            g.add(stand);
+
+            const holoGroup = new THREE.Group();
+            holoGroup.position.set(0, 2.25, -0.3);
+
+            const phoneBody = new THREE.Mesh(
+              new THREE.BoxGeometry(1.5, 2.75, 0.18),
+              new THREE.MeshStandardMaterial({ color: 0x0f172a, roughness: 0.25, metalness: 0.5 })
+            );
+            phoneBody.castShadow = true;
+            holoGroup.add(phoneBody);
+
+            const screenTex = createPhoneScreenTexture();
+            const sFront = new THREE.Mesh(
+              new THREE.PlaneGeometry(1.3, 2.45),
+              new THREE.MeshBasicMaterial({ map: screenTex })
+            );
+            sFront.position.z = 0.1;
+            holoGroup.add(sFront);
+
+            const sBack = new THREE.Mesh(
+              new THREE.PlaneGeometry(1.3, 2.45),
+              new THREE.MeshBasicMaterial({ map: screenTex })
+            );
+            sBack.position.z = -0.1;
+            sBack.rotation.y = Math.PI;
+            holoGroup.add(sBack);
+
+            g.add(holoGroup);
+            floatingObjects.push({ mesh: holoGroup, baseY: 2.25, speed: 1.8, amp: 0.12, spin: true });
+
+            const npc = createNPCCharacter(0xc7d2fe, 0x1e3a8a, true);
+            npc.position.set(-0.9, 0.16, 0.85);
+            npc.rotation.y = 0.45;
+            g.add(npc);
+
+            zoneLabelAnchors[zone.id] = new THREE.Vector3(zone.position.x, 4.2, zone.position.z);
+          }
+
+          // Hitbox klik zona
+          const hitbox = new THREE.Mesh(
+            new THREE.CylinderGeometry(2.8, 2.8, 3.8, 16),
+            new THREE.MeshBasicMaterial({ visible: false })
+          );
+          hitbox.position.y = 1.9;
+          hitbox.userData.zoneId = zone.id;
+          g.add(hitbox);
+          zoneHitboxes.push(hitbox);
+
+          scene.add(g);
+        });
+      }
+
+      /* --- Ledakan Partikel Bintang/Konfeti 3D --- */
+      function spawnCelebrationParticles(x, y, z) {
+        const colors = [0xfacc15, 0x34d399, 0x38bdf8, 0xf472b6, 0xa78bfa, 0xfb923c];
+        const geo = new THREE.OctahedronGeometry(0.16, 0);
+
+        for (let i = 0; i < 42; i++) {
+          const mat = new THREE.MeshBasicMaterial({
+            color: colors[i % colors.length],
+            transparent: true,
+            opacity: 1
+          });
+          const mesh = new THREE.Mesh(geo, mat);
+          mesh.position.set(x, y, z);
+
+          const angle = Math.random() * Math.PI * 2;
+          const speed = 2.2 + Math.random() * 4.5;
+          const vy = 4.5 + Math.random() * 4.2;
+
+          scene.add(mesh);
+          activeParticles.push({
+            mesh,
+            vx: Math.cos(angle) * speed,
+            vy,
+            vz: Math.sin(angle) * speed,
+            life: 1.6 + Math.random() * 0.7,
+            maxLife: 2.3
+          });
+        }
+      }
+
+      /* --- Efek Cincin Klik di Tanah --- */
+      function spawnClickRipple(x, z) {
+        if (clickRipple) {
+          scene.remove(clickRipple.mesh);
+        }
+        const mesh = new THREE.Mesh(
+          new THREE.RingGeometry(0.25, 0.42, 24),
+          new THREE.MeshBasicMaterial({ color: 0x38bdf8, transparent: true, opacity: 0.9, side: THREE.DoubleSide })
+        );
+        mesh.rotation.x = -Math.PI / 2;
+        mesh.position.set(x, 0.09, z);
+        scene.add(mesh);
+        clickRipple = { mesh, age: 0 };
+      }
+
+      /* --- Pergantian Suasana Waktu (Pagi / Sore / Malam) --- */
+      function applyAtmosphere(index) {
+        state.atmosphereIndex = index % ATMOSPHERES.length;
+        const a = ATMOSPHERES[state.atmosphereIndex];
+
+        scene.background.setHex(a.sky);
+        scene.fog.color.setHex(a.fog);
+        hemiLight.color.setHex(a.hemiSky);
+        hemiLight.groundColor.setHex(a.hemiGround);
+        hemiLight.intensity = a.hemiInt;
+        dirLight.color.setHex(a.dirColor);
+        dirLight.intensity = a.dirInt;
+        dirLight.position.set(a.dirPos[0], a.dirPos[1], a.dirPos[2]);
+
+        if (starsPoints) {
+          starsPoints.material.opacity = a.starsOpacity;
+        }
+
+        // Lampu Taman
+        streetLampBulbs.forEach((mat) => {
+          mat.emissiveIntensity = a.lampsOn ? (a.lampScale || 1) : 0;
+        });
+        streetLampLights.forEach((lt) => {
+          lt.intensity = a.lampsOn ? (a.lampScale || 1) * 1.15 : 0;
+        });
+
+        // Jendela Sekolah Menyala di Mode Malam/Sore
+        schoolWindowMats.forEach((mat) => {
+          if (a.key === 'night') {
+            mat.emissive.setHex(0xfde047);
+            mat.emissiveIntensity = 0.85;
+          } else if (a.key === 'sunset') {
+            mat.emissive.setHex(0xfdba74);
+            mat.emissiveIntensity = 0.3;
+          } else {
+            mat.emissive.setHex(0x000000);
+            mat.emissiveIntensity = 0;
+          }
+        });
+
+        // Update tombol HUD
+        document.getElementById('atmo-icon').textContent = a.icon;
+        document.getElementById('atmo-label').textContent = a.label;
+      }
+
+      /* --- Label HTML 3D & Bilah Navigasi Bawah --- */
+      function createFloatingLabels() {
+        const layer = document.getElementById('labels-layer');
+        layer.innerHTML = '';
+        ZONES_DATA.forEach((zone) => {
+          const el = document.createElement('div');
+          el.id = `zone-label-${zone.id}`;
+          el.className = 'zone-label';
+          el.innerHTML = `
+            <div class="zone-label-inner">
+              <span class="zone-label-badge" id="zone-label-badge-${zone.id}">${zone.id}</span>
+              <span>${zone.icon} ${zone.shortName}</span>
+            </div>
+            <div class="zone-label-pointer"></div>
+          `;
+          el.addEventListener('click', (e) => {
+            e.stopPropagation();
+            SoundFX.click();
+            walkToZone(zone.id);
+          });
+          layer.appendChild(el);
+        });
+      }
+
+      function updateFloatingLabels() {
+        const w = window.innerWidth;
+        const h = window.innerHeight;
+        const hideAll = !state.introDismissed;
+
+        ZONES_DATA.forEach((zone) => {
+          const el = document.getElementById(`zone-label-${zone.id}`);
+          if (!el) return;
+          if (hideAll) {
+            el.style.opacity = '0';
+            el.style.pointerEvents = 'none';
+            return;
+          }
+          const anchor = zoneLabelAnchors[zone.id].clone();
+          anchor.project(camera);
+          if (anchor.z > 1) {
+            el.style.opacity = '0';
+            el.style.pointerEvents = 'none';
+            return;
+          }
+          const x = (anchor.x * 0.5 + 0.5) * w;
+          const y = (-anchor.y * 0.5 + 0.5) * h;
+          if (x < -80 || x > w + 80 || y < 52 || y > h - 65) {
+            el.style.opacity = '0';
+            el.style.pointerEvents = 'none';
+          } else {
+            el.style.opacity = '1';
+            el.style.pointerEvents = 'auto';
+            el.style.left = `${x}px`;
+            el.style.top = `${y}px`;
+          }
+        });
+      }
+
+      function createQuickNavBar() {
+        const list = document.getElementById('quick-nav-list');
+        list.innerHTML = '';
+        ZONES_DATA.forEach((zone) => {
+          const btn = document.createElement('button');
+          btn.id = `quick-nav-btn-${zone.id}`;
+          btn.type = 'button';
+          btn.className =
+            'flex items-center gap-1.5 px-2.5 sm:px-3 py-1.5 sm:py-2 rounded-xl bg-white hover:bg-sky-50 border border-slate-200 text-[11px] sm:text-xs font-bold text-slate-700 whitespace-nowrap transition active:scale-95 shadow-sm';
+          btn.innerHTML = `
+            <span id="quick-nav-badge-${zone.id}" class="w-5 h-5 rounded-full bg-sky-500 text-white text-[10px] font-extrabold flex items-center justify-center">${zone.id}</span>
+            <span>${zone.shortName}</span>
+          `;
+          btn.addEventListener('click', () => {
+            SoundFX.click();
+            walkToZone(zone.id);
+          });
+          list.appendChild(btn);
+        });
+      }
+
+      /* --- Navigasi Avatar Otomatis ke Zona --- */
+      function walkToZone(zoneId) {
+        const zone = ZONES_DATA.find((z) => z.id === zoneId);
+        if (!zone || !player.group) return;
+
+        const dist = Math.hypot(
+          player.group.position.x - zone.position.x,
+          player.group.position.z - zone.position.z
+        );
+
+        // Jika sudah sangat dekat, langsung buka modal misi
+        if (dist <= 4.3) {
+          player.targetPos = null;
+          player.autoOpenZoneId = null;
+          openZoneModal(zoneId);
+        } else {
+          player.targetPos = new THREE.Vector3(zone.approachPos.x, 0, zone.approachPos.z);
+          player.autoOpenZoneId = zoneId;
+          spawnClickRipple(zone.approachPos.x, zone.approachPos.z);
+        }
+      }
+
+      /* --- Raycasting Klik Tanah & Klik Zona 3D --- */
+      function onPointerDown(e) {
+        pointerDownPos.x = e.clientX;
+        pointerDownPos.y = e.clientY;
+      }
+
+      function onPointerUp(e) {
+        if (!state.introDismissed) return;
+        // Abaikan jika modal terbuka
+        if (isAnyModalOpen()) return;
+
+        const moveDist = Math.hypot(e.clientX - pointerDownPos.x, e.clientY - pointerDownPos.y);
+        if (moveDist > 8) return; // Sedang memutar kamera
+
+        const rect = renderer.domElement.getBoundingClientRect();
+        pointerNDC.x = ((e.clientX - rect.left) / rect.width) * 2 - 1;
+        pointerNDC.y = -((e.clientY - rect.top) / rect.height) * 2 + 1;
+        raycaster.setFromCamera(pointerNDC, camera);
+
+        // 1. Cek klik pada salah satu zona
+        const zoneHits = raycaster.intersectObjects(zoneHitboxes, false);
+        if (zoneHits.length > 0) {
+          const zId = zoneHits[0].object.userData.zoneId;
+          if (zId) {
+            SoundFX.click();
+            walkToZone(zId);
+            return;
+          }
+        }
+
+        // 2. Cek klik pada tanah untuk jalan otomatis
+        const groundHits = raycaster.intersectObject(groundMesh, false);
+        if (groundHits.length > 0) {
+          const pt = groundHits[0].point;
+          // Batasi dalam radius kampus (hindari menabrak gedung sekolah di z < -14.5)
+          const clampedX = Math.max(-20, Math.min(20, pt.x));
+          const clampedZ = Math.max(-13.5, Math.min(18, pt.z));
+          player.targetPos = new THREE.Vector3(clampedX, 0, clampedZ);
+          player.autoOpenZoneId = null;
+          spawnClickRipple(clampedX, clampedZ);
+        }
+      }
+
+      function onPointerMoveHover(e) {
+        if (!state.introDismissed || isAnyModalOpen()) return;
+        const rect = renderer.domElement.getBoundingClientRect();
+        pointerNDC.x = ((e.clientX - rect.left) / rect.width) * 2 - 1;
+        pointerNDC.y = -((e.clientY - rect.top) / rect.height) * 2 + 1;
+        raycaster.setFromCamera(pointerNDC, camera);
+        const hits = raycaster.intersectObjects(zoneHitboxes, false);
+        renderer.domElement.style.cursor = hits.length > 0 ? 'pointer' : 'grab';
+      }
+
+      /* --- Update Gerakan Avatar & Kamera Third-Person --- */
+      function updatePlayerAndCamera(dt) {
+        if (!player.group) return;
+
+        // Jika masih di Layar Pembuka, putar kamera sinematik perlahan
+        if (!state.introDismissed) {
+          const t = clock.getElapsedTime() * 0.14;
+          camera.position.set(Math.sin(t) * 24, 13.5, Math.cos(t) * 24);
+          controls.target.set(0, 1.5, -2);
+          controls.update();
+          return;
+        }
+
+        // Jangan gerakkan avatar saat modal terbuka
+        if (isAnyModalOpen()) {
+          controls.update();
+          return;
+        }
+
+        // 1. Cek Input Manual (Keyboard + Virtual Joystick)
+        let inputX = 0;
+        let inputZ = 0;
+        if (keys.w || keys.up) inputZ -= 1;
+        if (keys.s || keys.down) inputZ += 1;
+        if (keys.a || keys.left) inputX -= 1;
+        if (keys.d || keys.right) inputX += 1;
+
+        if (joyInput.active) {
+          inputX += joyInput.x;
+          inputZ += joyInput.y;
+        }
+
+        const manualActive = Math.hypot(inputX, inputZ) > 0.08;
+        let moveVec = new THREE.Vector3(0, 0, 0);
+
+        if (manualActive) {
+          // Batalkan auto-walk jika user menggerakkan manual
+          player.targetPos = null;
+          player.autoOpenZoneId = null;
+
+          // Arah relatif terhadap orientasi kamera horizontal
+          const forward = new THREE.Vector3();
+          camera.getWorldDirection(forward);
+          forward.y = 0;
+          forward.normalize();
+
+          const right = new THREE.Vector3().crossVectors(forward, new THREE.Vector3(0, 1, 0)).normalize();
+
+          moveVec.addScaledVector(forward, -inputZ);
+          moveVec.addScaledVector(right, inputX);
+          if (moveVec.lengthSq() > 1) moveVec.normalize();
+          moveVec.multiplyScalar(player.speed * dt);
+        } else if (player.targetPos) {
+          // Auto-walk menuju targetPos
+          const toTarget = new THREE.Vector3().subVectors(player.targetPos, player.group.position);
+          toTarget.y = 0;
+          const dist = toTarget.length();
+          if (dist < 0.35) {
+            player.targetPos = null;
+            if (player.autoOpenZoneId) {
+              const zToOpen = player.autoOpenZoneId;
+              player.autoOpenZoneId = null;
+              openZoneModal(zToOpen);
+            }
+          } else {
+            toTarget.normalize();
+            moveVec.copy(toTarget).multiplyScalar(Math.min(dist, player.speed * dt));
+          }
+        }
+
+        const isMoving = moveVec.lengthSq() > 0.00001;
+        if (isMoving) {
+          const prevX = player.group.position.x;
+          const prevZ = player.group.position.z;
+
+          let nextX = prevX + moveVec.x;
+          let nextZ = prevZ + moveVec.z;
+
+          // Batasi area kampus agar tidak tembus gedung sekolah atau keluar map
+          nextX = Math.max(-21, Math.min(21, nextX));
+          nextZ = Math.max(-13.8, Math.min(18.5, nextZ));
+
+          // Hindari masuk ke tengah kolam (0, 11.5, radius 3.1)
+          const dxPond = nextX - 0;
+          const dzPond = nextZ - 11.5;
+          const distPond = Math.hypot(dxPond, dzPond);
+          if (distPond < 3.25 && distPond > 0.001) {
+            nextX = (dxPond / distPond) * 3.25;
+            nextZ = 11.5 + (dzPond / distPond) * 3.25;
+          }
+
+          player.group.position.x = nextX;
+          player.group.position.z = nextZ;
+
+          // Pindahkan kamera & OrbitControls.target mengikuti delta avatar (Third-Person Follow!)
+          const dx = nextX - prevX;
+          const dz = nextZ - prevZ;
+          camera.position.x += dx;
+          camera.position.z += dz;
+          controls.target.x += dx;
+          controls.target.z += dz;
+
+          // Rotasi halus menghadap arah gerak
+          const desiredYaw = Math.atan2(moveVec.x, moveVec.z);
+          let diff = desiredYaw - player.group.rotation.y;
+          while (diff > Math.PI) diff -= Math.PI * 2;
+          while (diff < -Math.PI) diff += Math.PI * 2;
+          player.group.rotation.y += diff * Math.min(1, dt * 12);
+
+          // Animasi jalan (kaki & tangan mengayun + pantulan halus)
+          player.walkPhase += dt * 11.5;
+          const swing = Math.sin(player.walkPhase) * 0.65;
+          player.leftLeg.rotation.x = swing;
+          player.rightLeg.rotation.x = -swing;
+          player.leftArm.rotation.x = -swing * 0.85;
+          player.rightArm.rotation.x = swing * 0.85;
+          player.bodyGroup.position.y = Math.abs(Math.sin(player.walkPhase)) * 0.09;
+        } else {
+          // Kembali ke pose diam (idle) secara halus
+          player.leftLeg.rotation.x *= 0.82;
+          player.rightLeg.rotation.x *= 0.82;
+          player.leftArm.rotation.x *= 0.82;
+          player.rightArm.rotation.x *= 0.82;
+          player.bodyGroup.position.y *= 0.82;
+        }
+
+        // Cek jarak avatar ke 6 zona untuk menampilkan tombol "Buka Misi [E]"
+        checkZoneProximity();
+        controls.update();
+      }
+
+      function checkZoneProximity() {
+        let closestId = null;
+        let minDist = 4.6;
+
+        ZONES_DATA.forEach((z) => {
+          const d = Math.hypot(
+            player.group.position.x - z.position.x,
+            player.group.position.z - z.position.z
+          );
+          if (d < minDist) {
+            minDist = d;
+            closestId = z.id;
+          }
+        });
+
+        const promptEl = document.getElementById('proximity-prompt');
+        if (closestId !== state.nearbyZoneId) {
+          state.nearbyZoneId = closestId;
+          if (closestId) {
+            const z = ZONES_DATA.find((item) => item.id === closestId);
+            document.getElementById('prompt-zone-icon').textContent = z.icon;
+            document.getElementById('prompt-zone-text').textContent = `Buka Misi: ${z.shortName}`;
+            promptEl.classList.remove('hidden');
+          } else {
+            promptEl.classList.add('hidden');
+          }
+        }
+      }
+
+      /* --- Loop Animasi Utama --- */
+      function animate() {
+        requestAnimationFrame(animate);
+        const dt = Math.min(clock.getDelta(), 0.05);
+        const elapsed = clock.getElapsedTime();
+
+        // 1. Update Avatar & Kamera Third-Person
+        updatePlayerAndCamera(dt);
+
+        // 2. Animasi Bendera Merah Putih Berkibar (Vertex Wave)
+        if (flagMesh && flagOrigPos) {
+          const pos = flagMesh.geometry.attributes.position;
+          for (let i = 0; i < pos.count; i++) {
+            const ox = flagOrigPos[i * 3];
+            const oy = flagOrigPos[i * 3 + 1];
+            const wave = Math.sin(ox * 3.4 - elapsed * 6.5 + oy * 1.2) * 0.14 * (ox / 2.1);
+            pos.setZ(i, wave);
+          }
+          pos.needsUpdate = true;
+        }
+
+        // 3. Animasi Cincin Beacon Zona
+        zoneBeacons.forEach((b, i) => {
+          const pulse = 1 + Math.sin(elapsed * 3.0 + i) * 0.05;
+          b.mesh.scale.set(pulse, pulse, 1);
+        });
+
+        // 4. Animasi Objek Melayang & Awan
+        floatingObjects.forEach((obj, i) => {
+          obj.mesh.position.y = obj.baseY + Math.sin(elapsed * obj.speed + i) * obj.amp;
+          if (obj.spin) obj.mesh.rotation.y += dt * 1.1;
+          if (obj.driftX) {
+            obj.mesh.position.x += obj.driftX * dt;
+            if (obj.mesh.position.x > 34) obj.mesh.position.x = -34;
+          }
+        });
+
+        // 5. Pohon Bergoyang Lembut
+        swayingTrees.forEach((t) => {
+          t.mesh.rotation.z = Math.sin(elapsed * 1.4 + t.phase) * 0.028;
+        });
+
+        // 6. Animasi NPC (Mengangguk & Melambai)
+        animatedNPCs.forEach((npc) => {
+          npc.head.rotation.x = Math.sin(elapsed * 2.5 + npc.phase) * 0.1;
+          if (npc.waveHand) {
+            npc.rightArmPivot.rotation.z = 2.4 + Math.sin(elapsed * 6 + npc.phase) * 0.35;
+          }
+        });
+
+        // 7. Riak Air Kolam
+        pondRipples.forEach((r) => {
+          const p = (elapsed * 0.45 + r.phase) % 1;
+          const sc = 0.6 + p * 4.5;
+          r.mesh.scale.set(sc, sc, 1);
+          r.mesh.material.opacity = (1 - p) * 0.65;
+        });
+
+        // 8. Cincin Klik di Tanah
+        if (clickRipple) {
+          clickRipple.age += dt;
+          const p = clickRipple.age / 0.55;
+          if (p >= 1) {
+            scene.remove(clickRipple.mesh);
+            clickRipple = null;
+          } else {
+            const sc = 0.8 + p * 2.4;
+            clickRipple.mesh.scale.set(sc, sc, 1);
+            clickRipple.mesh.material.opacity = (1 - p) * 0.9;
+          }
+        }
+
+        // 9. Update Partikel Perayaan 3D
+        for (let i = activeParticles.length - 1; i >= 0; i--) {
+          const pt = activeParticles[i];
+          pt.life -= dt;
+          if (pt.life <= 0) {
+            scene.remove(pt.mesh);
+            pt.mesh.material.dispose();
+            activeParticles.splice(i, 1);
+          } else {
+            pt.vy -= 9.8 * dt;
+            pt.mesh.position.x += pt.vx * dt;
+            pt.mesh.position.y += pt.vy * dt;
+            pt.mesh.position.z += pt.vz * dt;
+            pt.mesh.rotation.x += dt * 5;
+            pt.mesh.rotation.y += dt * 4;
+            if (pt.mesh.position.y < 0.15) {
+              pt.mesh.position.y = 0.15;
+              pt.vy *= -0.45;
+            }
+            pt.mesh.material.opacity = Math.min(1, pt.life / 0.6);
+          }
+        }
+
+        renderer.render(scene, camera);
+        updateFloatingLabels();
+      }
+
+      function onWindowResize() {
+        const container = document.getElementById('canvas-container');
+        const w = container.clientWidth || window.innerWidth;
+        const h = container.clientHeight || window.innerHeight;
+        camera.aspect = w / h;
+        camera.updateProjectionMatrix();
+        renderer.setSize(w, h);
+      }
+
+      /* =======================================================
+         G. JOYSTICK VIRTUAL (TOUCH & MOUSE DRAG)
+      ======================================================== */
+      function initVirtualJoystick() {
+        const base = document.getElementById('joystick-base');
+        const knob = document.getElementById('joystick-knob');
+        const maxDist = 34;
+
+        function updateFromClient(clientX, clientY) {
+          const rect = base.getBoundingClientRect();
+          const cx = rect.left + rect.width / 2;
+          const cy = rect.top + rect.height / 2;
+          let dx = clientX - cx;
+          let dy = clientY - cy;
+          const dist = Math.hypot(dx, dy);
+          if (dist > maxDist) {
+            dx = (dx / dist) * maxDist;
+            dy = (dy / dist) * maxDist;
+          }
+          knob.style.transform = `translate(calc(-50% + ${dx}px), calc(-50% + ${dy}px))`;
+          joyInput.x = dx / maxDist;
+          joyInput.y = dy / maxDist;
+          joyInput.active = true;
+        }
+
+        function resetKnob() {
+          knob.style.transform = 'translate(-50%, -50%)';
+          joyInput.x = 0;
+          joyInput.y = 0;
+          joyInput.active = false;
+        }
+
+        base.addEventListener('pointerdown', (e) => {
+          e.stopPropagation();
+          base.setPointerCapture(e.pointerId);
+          updateFromClient(e.clientX, e.clientY);
+        });
+        base.addEventListener('pointermove', (e) => {
+          if (!joyInput.active) return;
+          e.stopPropagation();
+          updateFromClient(e.clientX, e.clientY);
+        });
+        base.addEventListener('pointerup', (e) => {
+          e.stopPropagation();
+          resetKnob();
+        });
+        base.addEventListener('pointercancel', resetKnob);
+      }
+
+      /* =======================================================
+         H. MODAL ZONA, SIMULASI, KUIS & RAPOR STEM
+      ======================================================== */
+      function isAnyModalOpen() {
+        return (
+          !document.getElementById('zone-modal').classList.contains('hidden') ||
+          !document.getElementById('eval-modal').classList.contains('hidden') ||
+          !document.getElementById('guide-modal').classList.contains('hidden')
+        );
+      }
+
+      function openZoneModal(zoneId) {
+        const zone = ZONES_DATA.find((z) => z.id === zoneId);
+        if (!zone) return;
+        state.activeZoneId = zoneId;
+        SoundFX.openModal();
+        renderZonePanel(zone);
+        document.getElementById('zone-modal').classList.remove('hidden');
+      }
+
+      function renderZonePanel(zone) {
+        const completed = Boolean(state.zoneResults[zone.id]);
+        document.getElementById('panel-zone-badge').textContent = `Zona ${zone.id}`;
+        document.getElementById('panel-zone-title').textContent = `${zone.icon} ${zone.title}`;
+        document.getElementById('panel-zone-subtitle').textContent = `Topik: ${zone.topic}`;
+        document.getElementById('panel-status-badge').classList.toggle('hidden', !completed);
+
+        document.getElementById('materi-desc').textContent = zone.materiDesc;
+        document.getElementById('materi-points').innerHTML = zone.materiPoints
+          .map((pt) => `<li class="flex items-start gap-2"><span class="text-sky-600 font-bold">•</span><span>${pt}</span></li>`)
+          .join('');
+        document.getElementById('stem-tag').textContent = zone.stemCategory;
+        document.getElementById('stem-title').textContent = zone.stemTitle;
+        document.getElementById('stem-desc').textContent = zone.stemDesc;
+
+        document.getElementById('sim-scenario').textContent = zone.scenario;
+        const optWrap = document.getElementById('sim-options');
+        optWrap.innerHTML = '';
+
+        const existing = state.zoneResults[zone.id];
+        zone.options.forEach((opt, idx) => {
+          const btn = document.createElement('button');
+          btn.type = 'button';
+          let cls = 'w-full text-left p-3.5 rounded-2xl border-2 transition flex items-start gap-3 text-xs sm:text-sm ';
+          if (existing) {
+            btn.disabled = true;
+            if (existing.optionIndex === idx) {
+              cls +=
+                opt.type === 'ethical'
+                  ? 'bg-emerald-50 border-emerald-500 text-emerald-950 font-semibold'
+                  : opt.type === 'passive'
+                  ? 'bg-amber-50 border-amber-500 text-amber-950 font-semibold'
+                  : 'bg-rose-50 border-rose-500 text-rose-950 font-semibold';
+            } else {
+              cls += 'bg-slate-50 border-slate-200 text-slate-400 opacity-75';
+            }
+          } else {
+            cls += 'bg-white border-slate-200 hover:border-sky-400 hover:bg-sky-50/50 text-slate-700 cursor-pointer';
+          }
+          btn.className = cls;
+          btn.innerHTML = `
+            <span class="w-6 h-6 rounded-lg bg-slate-100 text-slate-700 font-extrabold text-xs flex items-center justify-center flex-shrink-0 mt-0.5">${opt.label}</span>
+            <span class="leading-relaxed">${opt.text}</span>
+          `;
+          if (!existing) {
+            btn.addEventListener('click', () => handleSimulationChoice(zone, idx));
+          }
+          optWrap.appendChild(btn);
+        });
+
+        const fbBox = document.getElementById('sim-feedback');
+        const finishBtn = document.getElementById('btn-finish-zone');
+        if (existing) {
+          showSimulationFeedback(zone.options[existing.optionIndex]);
+          fbBox.classList.remove('hidden');
+          finishBtn.classList.remove('hidden');
+        } else {
+          fbBox.classList.add('hidden');
+          finishBtn.classList.add('hidden');
+        }
+
+        switchZoneTab('materi');
+      }
+
+      function handleSimulationChoice(zone, optionIndex) {
+        if (state.zoneResults[zone.id]) return;
+        const chosen = zone.options[optionIndex];
+
+        state.zoneResults[zone.id] = {
+          type: chosen.type,
+          points: chosen.points,
+          harmony: chosen.harmony,
+          optionIndex
+        };
+
+        state.ethicsScore += chosen.points;
+        state.harmony = Math.max(0, Math.min(100, state.harmony + chosen.harmony));
+
+        // Audio & Efek Partikel 3D
+        if (chosen.type === 'ethical') {
+          SoundFX.success();
+          spawnCelebrationParticles(zone.position.x, 2.2, zone.position.z);
+        } else if (chosen.type === 'passive') {
+          SoundFX.warn();
+        } else {
+          SoundFX.error();
+        }
+
+        updateHUD();
+        markZoneCompletedVisuals(zone.id);
+        renderZonePanel(zone);
+        switchZoneTab('simulasi');
+      }
+
+      function showSimulationFeedback(opt) {
+        const fbBox = document.getElementById('sim-feedback');
+        const fbTitle = document.getElementById('sim-feedback-title');
+        const fbPoints = document.getElementById('sim-feedback-points');
+        const fbText = document.getElementById('sim-feedback-text');
+        const fbImpact = document.getElementById('sim-feedback-impact');
+
+        fbBox.className = 'rounded-2xl p-4 border space-y-2 animate-fade-up ';
+        const signPts = opt.points >= 0 ? `+${opt.points}` : `${opt.points}`;
+        const signHar = opt.harmony >= 0 ? `+${opt.harmony}%` : `${opt.harmony}%`;
+        fbPoints.textContent = `${signPts} Poin • ${signHar} Harmoni`;
+
+        if (opt.type === 'ethical') {
+          fbBox.classList.add('bg-emerald-50', 'border-emerald-300', 'text-emerald-900');
+          fbPoints.className = 'text-xs font-bold px-2.5 py-1 rounded-full bg-emerald-200 text-emerald-900';
+          fbTitle.textContent = `✅ ${opt.feedbackTitle}`;
+        } else if (opt.type === 'passive') {
+          fbBox.classList.add('bg-amber-50', 'border-amber-300', 'text-amber-900');
+          fbPoints.className = 'text-xs font-bold px-2.5 py-1 rounded-full bg-amber-200 text-amber-900';
+          fbTitle.textContent = `⚠️ ${opt.feedbackTitle}`;
+        } else {
+          fbBox.classList.add('bg-rose-50', 'border-rose-300', 'text-rose-900');
+          fbPoints.className = 'text-xs font-bold px-2.5 py-1 rounded-full bg-rose-200 text-rose-900';
+          fbTitle.textContent = `❌ ${opt.feedbackTitle}`;
+        }
+        fbText.textContent = opt.feedbackText;
+        fbImpact.textContent = opt.impact;
+      }
+
+      function markZoneCompletedVisuals(zoneId) {
+        const label = document.getElementById(`zone-label-${zoneId}`);
+        const badge = document.getElementById(`zone-label-badge-${zoneId}`);
+        if (label) label.classList.add('completed');
+        if (badge) badge.textContent = '✓';
+
+        const navBtn = document.getElementById(`quick-nav-btn-${zoneId}`);
+        const navBadge = document.getElementById(`quick-nav-badge-${zoneId}`);
+        if (navBtn) {
+          navBtn.classList.remove('border-slate-200');
+          navBtn.classList.add('border-emerald-400', 'bg-emerald-50');
+        }
+        if (navBadge) {
+          navBadge.classList.remove('bg-sky-500');
+          navBadge.classList.add('bg-emerald-500');
+          navBadge.textContent = '✓';
+        }
+
+        // Ubah cincin suar 3D menjadi Hijau Zamrud Bercahaya
+        const beacon = zoneBeacons.find((b) => b.zoneId === zoneId);
+        if (beacon) beacon.mesh.material.color.setHex(0x10b981);
+      }
+
+      function switchZoneTab(tabName) {
+        const btnMat = document.getElementById('tab-btn-materi');
+        const btnSim = document.getElementById('tab-btn-simulasi');
+        const contMat = document.getElementById('tab-content-materi');
+        const contSim = document.getElementById('tab-content-simulasi');
+
+        if (tabName === 'materi') {
+          btnMat.className = 'py-2.5 px-3 rounded-xl text-xs sm:text-sm font-bold transition bg-white text-sky-700 shadow-sm';
+          btnSim.className = 'py-2.5 px-3 rounded-xl text-xs sm:text-sm font-bold transition text-slate-600 hover:text-slate-900';
+          contMat.classList.remove('hidden');
+          contSim.classList.add('hidden');
+        } else {
+          btnSim.className = 'py-2.5 px-3 rounded-xl text-xs sm:text-sm font-bold transition bg-white text-sky-700 shadow-sm';
+          btnMat.className = 'py-2.5 px-3 rounded-xl text-xs sm:text-sm font-bold transition text-slate-600 hover:text-slate-900';
+          contSim.classList.remove('hidden');
+          contMat.classList.add('hidden');
+        }
+      }
+
+      function updateHUD() {
+        const done = Object.keys(state.zoneResults).length;
+        document.getElementById('hud-student-name').textContent = state.studentName;
+        document.getElementById('hud-progress-text').textContent = `${done}/6`;
+        document.getElementById('hud-score').textContent = state.ethicsScore;
+        document.getElementById('hud-harmony-text').textContent = `${state.harmony}%`;
+        document.getElementById('hud-harmony-bar').style.width = `${state.harmony}%`;
+
+        document.getElementById('btn-open-eval').classList.toggle('pulse-emerald', done === 6);
+      }
+
+      /* --- Evaluasi Akhir (6 Soal) & Rapor STEM --- */
+      function openEvaluationModal() {
+        SoundFX.openModal();
+        document.getElementById('zone-modal').classList.add('hidden');
+        document.getElementById('eval-modal').classList.remove('hidden');
+        if (state.quizFinished) {
+          showSTEMReport();
+        } else {
+          renderQuizQuestion();
+        }
+      }
+
+      function renderQuizQuestion() {
+        document.getElementById('eval-quiz-view').classList.remove('hidden');
+        document.getElementById('eval-report-view').classList.add('hidden');
+        document.getElementById('eval-header-tag').textContent = 'Evaluasi Akhir (6 Soal)';
+        document.getElementById('eval-header-title').textContent = 'Uji Pemahaman Etika Sebaya';
+
+        const doneZones = Object.keys(state.zoneResults).length;
+        const notice = document.getElementById('quiz-incomplete-notice');
+        if (doneZones < 6 && state.quizIndex === 0) {
+          document.getElementById('notice-done-count').textContent = doneZones;
+          notice.classList.remove('hidden');
+        } else {
+          notice.classList.add('hidden');
+        }
+
+        const q = QUIZ_DATA[state.quizIndex];
+        const total = QUIZ_DATA.length;
+        document.getElementById('quiz-counter').textContent = `Soal ${state.quizIndex + 1} dari ${total}`;
+        document.getElementById('quiz-topic-badge').textContent = q.topic;
+        document.getElementById('quiz-progress-bar').style.width = `${((state.quizIndex + 1) / total) * 100}%`;
+        document.getElementById('quiz-question-text').textContent = q.question;
+
+        const list = document.getElementById('quiz-options-list');
+        list.innerHTML = '';
+        const letters = ['A', 'B', 'C', 'D'];
+        const answered = state.quizAnswers[state.quizIndex];
+
+        q.options.forEach((optText, idx) => {
+          const btn = document.createElement('button');
+          btn.type = 'button';
+          let cls = 'w-full text-left p-3.5 rounded-2xl border-2 transition flex items-start gap-3 text-xs sm:text-sm ';
+          if (answered) {
+            btn.disabled = true;
+            if (idx === q.correctIndex) {
+              cls += 'bg-emerald-50 border-emerald-500 text-emerald-950 font-semibold';
+            } else if (idx === answered.selected && !answered.isCorrect) {
+              cls += 'bg-rose-50 border-rose-500 text-rose-950 font-semibold';
+            } else {
+              cls += 'bg-slate-50 border-slate-200 text-slate-400 opacity-75';
+            }
+          } else {
+            cls += 'bg-white border-slate-200 hover:border-sky-400 hover:bg-sky-50/50 text-slate-700 cursor-pointer';
+          }
+          btn.className = cls;
+          btn.innerHTML = `
+            <span class="w-6 h-6 rounded-lg bg-slate-100 text-slate-700 font-extrabold text-xs flex items-center justify-center flex-shrink-0 mt-0.5">${letters[idx]}</span>
+            <span class="leading-relaxed">${optText}</span>
+          `;
+          if (!answered) {
+            btn.addEventListener('click', () => {
+              const isCorrect = idx === q.correctIndex;
+              state.quizAnswers[state.quizIndex] = { selected: idx, isCorrect };
+              if (isCorrect) SoundFX.success();
+              else SoundFX.warn();
+              renderQuizQuestion();
+            });
+          }
+          list.appendChild(btn);
+        });
+
+        const fbBox = document.getElementById('quiz-feedback-box');
+        const nextBtn = document.getElementById('btn-quiz-next');
+        if (answered) {
+          fbBox.className =
+            'rounded-2xl p-4 border text-xs sm:text-sm space-y-1 animate-fade-up ' +
+            (answered.isCorrect
+              ? 'bg-emerald-50 border-emerald-300 text-emerald-900'
+              : 'bg-rose-50 border-rose-300 text-rose-900');
+          document.getElementById('quiz-feedback-title').textContent = answered.isCorrect
+            ? '✅ Jawaban Benar!'
+            : '❌ Kurang Tepat — Simak Penjelasannya:';
+          document.getElementById('quiz-feedback-desc').textContent = q.explanation;
+          fbBox.classList.remove('hidden');
+          nextBtn.textContent = state.quizIndex === total - 1 ? 'Lihat Rapor STEM 🏆' : 'Soal Berikutnya →';
+          nextBtn.classList.remove('hidden');
+        } else {
+          fbBox.classList.add('hidden');
+          nextBtn.classList.add('hidden');
+        }
+      }
+
+      function showSTEMReport() {
+        SoundFX.fanfare();
+        document.getElementById('eval-quiz-view').classList.add('hidden');
+        document.getElementById('eval-report-view').classList.remove('hidden');
+        document.getElementById('eval-header-tag').textContent = 'Hasil Evaluasi & Pemetaan STEM';
+        document.getElementById('eval-header-title').textContent = 'Rapor Etika Berteman Sebaya';
+
+        const zonesDone = Object.keys(state.zoneResults).length;
+        const simNorm = Math.max(0, Math.min(100, (state.ethicsScore / 120) * 100));
+
+        let quizCorrect = 0;
+        QUIZ_DATA.forEach((_, idx) => {
+          if (state.quizAnswers[idx] && state.quizAnswers[idx].isCorrect) quizCorrect++;
+        });
+        const quizPct = Math.round((quizCorrect / QUIZ_DATA.length) * 100);
+        const finalScore = Math.round(simNorm * 0.5 + quizPct * 0.5);
+
+        let predicate = 'Perlu Pembiasaan';
+        let badgeIcon = '🌱';
+        let summaryNote =
+          'Terus berlatih mengambil keputusan penuh empati, jujur, dan saling menghargai di sekolah maupun dunia maya!';
+        if (finalScore >= 85) {
+          predicate = 'Duta Etika Sebaya';
+          badgeIcon = '🏆';
+          summaryNote =
+            'Luar biasa! Kamu menunjukkan teladan etika berteman sebaya yang sangat baik dan siap menjadi panutan di SMPN 1 Ambulu.';
+        } else if (finalScore >= 65) {
+          predicate = 'Sahabat Bijak';
+          badgeIcon = '🌟';
+          summaryNote =
+            'Bagus! Pemahaman etikamu sudah kuat. Tingkatkan lagi ketegasan positif saat menghadapi konflik pertemanan.';
+        }
+
+        const zPct = (zId) => {
+          const r = state.zoneResults[zId];
+          if (!r) return 0;
+          return r.type === 'ethical' ? 100 : r.type === 'passive' ? 55 : 20;
+        };
+        const qPct = (qIdx) => (state.quizAnswers[qIdx] && state.quizAnswers[qIdx].isCorrect ? 100 : 0);
+
+        const sciencePct = Math.round((zPct(2) + zPct(5) + qPct(1) + qPct(4)) / 4);
+        const techPct = Math.round((zPct(6) + zPct(3) + qPct(5) + qPct(2)) / 4);
+        const engPct = Math.round((zPct(1) + zPct(4) + qPct(0) + qPct(3)) / 4);
+        const mathPct = Math.round(((zonesDone / 6) * 100 + state.harmony + finalScore) / 3);
+
+        document.getElementById('report-student-name').textContent = state.studentName;
+        document.getElementById('report-final-score').textContent = `${finalScore}%`;
+        document.getElementById('report-badge-icon').textContent = badgeIcon;
+        document.getElementById('report-predicate').textContent = predicate;
+        document.getElementById('report-summary-note').textContent = summaryNote;
+
+        document.getElementById('report-sim-score').textContent = `${state.ethicsScore}/120`;
+        document.getElementById('report-zones-done').textContent = `${zonesDone}/6 Zona`;
+        document.getElementById('report-quiz-score').textContent = `${quizCorrect}/6`;
+        document.getElementById('report-quiz-pct').textContent = `${quizPct}% Benar`;
+        document.getElementById('report-harmony').textContent = `${state.harmony}%`;
+
+        document.getElementById('stem-val-science').textContent = `${sciencePct}%`;
+        document.getElementById('stem-val-tech').textContent = `${techPct}%`;
+        document.getElementById('stem-val-eng').textContent = `${engPct}%`;
+        document.getElementById('stem-val-math').textContent = `${mathPct}%`;
+
+        ['science', 'tech', 'eng', 'math'].forEach((k) => {
+          document.getElementById(`stem-bar-${k}`).style.width = '0%';
+        });
+        setTimeout(() => {
+          document.getElementById('stem-bar-science').style.width = `${sciencePct}%`;
+          document.getElementById('stem-bar-tech').style.width = `${techPct}%`;
+          document.getElementById('stem-bar-eng').style.width = `${engPct}%`;
+          document.getElementById('stem-bar-math').style.width = `${mathPct}%`;
+        }, 120);
+      }
+
+      function resetAllProgress() {
+        SoundFX.click();
+        state.ethicsScore = 0;
+        state.harmony = 50;
+        state.zoneResults = {};
+        state.activeZoneId = null;
+        state.quizIndex = 0;
+        state.quizAnswers = {};
+        state.quizFinished = false;
+
+        // Reset Avatar & Kamera ke posisi awal
+        player.group.position.set(0, 0, 5.2);
+        player.group.rotation.y = 0;
+        player.targetPos = null;
+        player.autoOpenZoneId = null;
+        camera.position.set(0, 10.5, 16.5);
+        controls.target.set(0, 1.4, 5.2);
+
+        zoneBeacons.forEach((b) => b.mesh.material.color.setHex(0xfacc15));
+        createFloatingLabels();
+        createQuickNavBar();
+        updateHUD();
+
+        document.getElementById('eval-modal').classList.add('hidden');
+        document.getElementById('zone-modal').classList.add('hidden');
+      }
+
+      /* =======================================================
+         I. EVENT BINDING & KEYBOARD CONTROLS
+      ======================================================== */
+      function bindEvents() {
+        // Splash Screen
+        document.getElementById('btn-toggle-objectives').addEventListener('click', () => {
+          SoundFX.click();
+          document.getElementById('objectives-box').classList.toggle('hidden');
+        });
+
+        document.getElementById('btn-start-3d').addEventListener('click', () => {
+          SoundFX.openModal();
+          const val = document.getElementById('student-name-input').value.trim();
+          state.studentName = val || 'Siswa Kelas 7';
+          state.introDismissed = true;
+
+          // Posisikan kamera third-person di belakang avatar
+          camera.position.set(0, 10.5, 16.5);
+          controls.target.set(0, 1.4, 5.2);
+
+          document.getElementById('intro-overlay').classList.add('hidden');
+          document.getElementById('hud-top').classList.remove('hidden');
+          document.getElementById('hud-bottom').classList.remove('hidden');
+          document.getElementById('joystick-wrapper').classList.remove('hidden');
+          updateHUD();
+        });
+
+        // HUD Atas
+        document.getElementById('btn-atmosphere').addEventListener('click', () => {
+          SoundFX.click();
+          applyAtmosphere(state.atmosphereIndex + 1);
+        });
+
+        document.getElementById('btn-audio-toggle').addEventListener('click', () => {
+          SoundFX.muted = !SoundFX.muted;
+          document.getElementById('btn-audio-toggle').textContent = SoundFX.muted ? '🔇' : '🔊';
+          if (!SoundFX.muted) SoundFX.click();
+        });
+
+        document.getElementById('btn-open-guide').addEventListener('click', () => {
+          SoundFX.click();
+          document.getElementById('guide-modal').classList.remove('hidden');
+        });
+        document.getElementById('btn-close-guide').addEventListener('click', () => {
+          SoundFX.click();
+          document.getElementById('guide-modal').classList.add('hidden');
+        });
+        document.getElementById('btn-ok-guide').addEventListener('click', () => {
+          SoundFX.click();
+          document.getElementById('guide-modal').classList.add('hidden');
+        });
+
+        document.getElementById('btn-open-eval').addEventListener('click', openEvaluationModal);
+
+        // Tombol Aksi Dekat Zona
+        document.getElementById('btn-open-nearby-mission').addEventListener('click', () => {
+          if (state.nearbyZoneId) openZoneModal(state.nearbyZoneId);
+        });
+
+        // Modal Zona
+        document.getElementById('btn-close-zone').addEventListener('click', () => {
+          SoundFX.click();
+          document.getElementById('zone-modal').classList.add('hidden');
+        });
+        document.getElementById('btn-finish-zone').addEventListener('click', () => {
+          SoundFX.click();
+          document.getElementById('zone-modal').classList.add('hidden');
+        });
+        document.getElementById('tab-btn-materi').addEventListener('click', () => {
+          SoundFX.click();
+          switchZoneTab('materi');
+        });
+        document.getElementById('tab-btn-simulasi').addEventListener('click', () => {
+          SoundFX.click();
+          switchZoneTab('simulasi');
+        });
+        document.getElementById('btn-goto-simulasi').addEventListener('click', () => {
+          SoundFX.click();
+          switchZoneTab('simulasi');
+        });
+
+        // Modal Evaluasi
+        document.getElementById('btn-close-eval').addEventListener('click', () => {
+          SoundFX.click();
+          document.getElementById('eval-modal').classList.add('hidden');
+        });
+        document.getElementById('btn-quiz-next').addEventListener('click', () => {
+          SoundFX.click();
+          if (state.quizIndex < QUIZ_DATA.length - 1) {
+            state.quizIndex += 1;
+            renderQuizQuestion();
+          } else {
+            state.quizFinished = true;
+            showSTEMReport();
+          }
+        });
+        document.getElementById('btn-back-to-3d').addEventListener('click', () => {
+          SoundFX.click();
+          document.getElementById('eval-modal').classList.add('hidden');
+        });
+        document.getElementById('btn-reset-all').addEventListener('click', resetAllProgress);
+
+        // Keyboard WASD / Arrow / E / Space
+        window.addEventListener('keydown', (e) => {
+          if (!state.introDismissed) return;
+          if (document.activeElement && document.activeElement.tagName === 'INPUT') return;
+
+          const k = e.key.toLowerCase();
+          if (k === 'w') keys.w = true;
+          if (k === 'a') keys.a = true;
+          if (k === 's') keys.s = true;
+          if (k === 'd') keys.d = true;
+          if (e.key === 'ArrowUp') keys.up = true;
+          if (e.key === 'ArrowDown') keys.down = true;
+          if (e.key === 'ArrowLeft') keys.left = true;
+          if (e.key === 'ArrowRight') keys.right = true;
+
+          if ((k === 'e' || e.code === 'Space') && !isAnyModalOpen() && state.nearbyZoneId) {
+            e.preventDefault();
+            openZoneModal(state.nearbyZoneId);
+          }
+        });
+
+        window.addEventListener('keyup', (e) => {
+          const k = e.key.toLowerCase();
+          if (k === 'w') keys.w = false;
+          if (k === 'a') keys.a = false;
+          if (k === 's') keys.s = false;
+          if (k === 'd') keys.d = false;
+          if (e.key === 'ArrowUp') keys.up = false;
+          if (e.key === 'ArrowDown') keys.down = false;
+          if (e.key === 'ArrowLeft') keys.left = false;
+          if (e.key === 'ArrowRight') keys.right = false;
+        });
+      }
+
+      window.onload = function () {
+        try {
+          initThreeJS();
+          initVirtualJoystick();
+          bindEvents();
+          animate();
+        } catch (err) {
+          console.error('Error inisialisasi 3D:', err);
+          document.getElementById('canvas-container').innerHTML =
+            '<div class="flex items-center justify-center h-full p-6 text-center text-white bg-slate-900"><div><h2 class="font-bold text-lg mb-2">WebGL Tidak Tersedia</h2><p class="text-sm text-slate-300">Pastikan browser mendukung WebGL dan koneksi internet aktif untuk memuat pustaka Three.js.</p></div></div>';
+        }
+      };
+    })();
+  </script>
+</body>
+</html>
